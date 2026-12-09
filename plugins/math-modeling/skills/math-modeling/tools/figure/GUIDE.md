@@ -146,12 +146,12 @@ export_figure(
 # 1. 编程手自检：文件格式/DPI/字体合规（每张图都过）
 python "<SKILL_ROOT>/tools/figure/scripts/check_figure.py" "<PROJECT_ROOT>/figures" --strict
 
-# 2. 数学建模 P2 门禁：三类图数量 + 子问题覆盖（终检时由质检 Subagent 执行）
+# 2. 数学建模 P2 门禁：三类图数量 + 子问题覆盖（P2 编程终检时运行）
 python "<SKILL_ROOT>/references/roles/编程手/scripts/figure_audit.py" "<PROJECT_ROOT>/figures" --questions q1 q2 ... qN --strict
 ```
 
 - `check_figure.py`：检查单张图的格式合规性（DPI、字体、尺寸、矢量格式），编程手每次导出后自检用。
-- `figure_audit.py`：检查三类图数量是否达标、子问题是否全覆盖，P2 编程终检时由独立质检 Subagent 执行。
+- `figure_audit.py`：检查三类图数量是否达标、子问题是否全覆盖，P2 编程终检时运行。
 
 ## 主动拦截（顾问职责）
 

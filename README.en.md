@@ -98,7 +98,7 @@ These are distilled from two competitions: a time-series decision task, and a CV
 
 | Skill | What it does |
 |---|---|
-| `math-modeling` | Three-role workflow for CUMCM / MCM (modeler, programmer, writer), with notes on 7 algorithm families, subagent review, and six helper tools: docx, latex, figure, xlsx, pdf and paper search |
+| `math-modeling` | Three-role workflow for CUMCM / MCM (modeler, programmer, writer), with notes on 7 algorithm families, stage gates with optional subagent review, and six helper tools: docx, latex, figure, xlsx, pdf and paper search |
 
 ## Supported agents
 
