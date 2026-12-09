@@ -6,7 +6,7 @@
     "email": "uhoobnn@ikuyu.com"
   },
   "description": "Agent Skills 与 Claude Code 插件市场（Claude Code / Codex / opencode 通用）：Git 提交与 worktree 工作流、数据竞赛、数学建模 · Agent Skills and plugin marketplace for coding agents",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "plugins": [
     {
       "name": "git-kit",
@@ -21,7 +21,7 @@
     {
       "name": "math-modeling",
       "source": "./plugins/math-modeling",
-      "description": "数学建模竞赛（CUMCM / MCM / ICM）三角色工作流：建模分析、代码实现、论文撰写，含 7 大类算法资源库、三角色工作细则、Subagent 质检门禁，以及 docx / latex / figure / xlsx / pdf / paper_search 六个子工具。"
+      "description": "数学建模竞赛（CUMCM / MCM / ICM）三角色工作流：建模分析、代码实现、论文撰写，含 7 大类算法资源库、三角色工作细则、阶段门禁与可选的 Subagent 复核，以及 docx / latex / figure / xlsx / pdf / paper_search 六个子工具。"
     }
   ]
 }

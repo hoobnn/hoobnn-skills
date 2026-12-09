@@ -96,7 +96,7 @@ npx skills update -g -y
 
 | Skill | 用途 |
 |---|---|
-| `math-modeling` | 国赛 / 美赛的三角色流程（建模手、编程手、论文手），带 7 大类算法资料、Subagent 质检，以及 docx、latex、figure、xlsx、pdf、论文检索六个子工具 |
+| `math-modeling` | 国赛 / 美赛的三角色流程（建模手、编程手、论文手），带 7 大类算法资料、阶段门禁与可选的 Subagent 复核，以及 docx、latex、figure、xlsx、pdf、论文检索六个子工具 |
 
 ## 支持的 Agent
 
