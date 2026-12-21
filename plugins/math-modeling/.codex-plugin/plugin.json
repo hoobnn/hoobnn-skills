@@ -1,6 +1,6 @@
 {
   "name": "math-modeling",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "数学建模竞赛（CUMCM / MCM / ICM）三角色工作流：建模分析、代码实现、论文撰写。",
   "author": {
     "name": "hoobnn",
