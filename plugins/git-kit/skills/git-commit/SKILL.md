@@ -1,7 +1,7 @@
 ---
 name: git-commit
 description: 仅用 Git 分析改动并自动生成 Conventional Commits 信息（风格跟随项目 commitlint.config.js，无配置时默认带 emoji）；必要时建议拆分提交，默认运行本地 Git 钩子（可 --no-verify 跳过）
-allowed-tools: Read(**), Bash(git status:*), Bash(git diff:*), Bash(git add:*), Bash(git restore --staged:*), Bash(git commit:*), Bash(git rev-parse:*), Bash(git config:*), Bash(git log:*), Write(.git/COMMIT_EDITMSG)
+allowed-tools: Read(**), Bash(git status:*), Bash(git diff:*), Bash(git add:*), Bash(git restore --staged:*), Bash(git commit:*), Bash(git rev-parse:*), Bash(git config:*), Bash(git log:*)
 argument-hint: '[--no-verify] [--all] [--amend] [--signoff] [--no-emoji] [--scope <scope>] [--type <type>]'
 # examples:
 #   - /git-commit                           # 分析当前改动，生成提交信息（默认带 emoji）
@@ -14,7 +14,7 @@ argument-hint: '[--no-verify] [--all] [--amend] [--signoff] [--no-emoji] [--scop
 # Commit (Git-only)
 
 只用 Git 读取改动、判断是否拆分、生成 Conventional Commits 信息并提交。不调用包管理器或构建命令，
-不编辑工作区文件，只读写暂存区与 `.git/COMMIT_EDITMSG`。
+不编辑工作区文件，只写暂存区与提交。
 
 ## Options
 
@@ -32,8 +32,9 @@ argument-hint: '[--no-verify] [--all] [--amend] [--signoff] [--no-emoji] [--scop
    提示用户选择：只分析未暂存改动并给建议，或取消后手动分组暂存。
 3. **拆分建议**：按关注点 / 文件模式 / 改动类型聚类。多组独立变更、混合 type、或 diff 过大
    （约 > 300 行或跨多个顶级目录）时建议拆分，并给出每组的 pathspec。每个提交应能独立回退。
-4. **生成信息**（见下节），写入 `.git/COMMIT_EDITMSG`。
-5. **提交**：`git commit [--amend] [--no-verify] [-s] -F .git/COMMIT_EDITMSG`；接受拆分时按组
+4. **生成信息**（见下节）。
+5. **提交**：信息用带引号的 heredoc（`<<'EOF'`）从 stdin 传入：`git commit [--amend] [--no-verify] [-s] -F -`。
+   不写 `.git/COMMIT_EDITMSG`，worktree 里 `.git` 是文件，写不进去。接受拆分时按组
    `git add <paths> && git commit ...` 逐一完成。误暂存用 `git restore --staged <paths>` 撤回。
 
 ## 风格跟随项目配置
