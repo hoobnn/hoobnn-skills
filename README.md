@@ -12,12 +12,11 @@ Claude Code、Codex 通用的 Agent Skills，涵盖 Git 工作流、数据竞赛
 
 **hoobnn-skills** 是一组免费开源（MIT）的 Agent Skills，也是 Claude Code 插件市场：适用于 Claude Code、Codex、opencode、Grok Build 和 Antigravity CLI，包含 Git 提交与 worktree 工作流、数据竞赛（Kaggle / 天池）流程和数学建模（国赛 / 美赛）流程。遵循 [Agent Skills](https://agentskills.io) 规范，通过 `npx skills add` 安装，同时支持 Antigravity 和 Grok。
 
-目前包含四组：
+目前包含三组：
 
 - Git 工作流：生成 Conventional Commits 提交信息、管理 git worktree、回滚、清理分支，以及给项目配好 gitmoji + commitlint + husky。
 - 数据竞赛（Kaggle、天池、DataFountain 等）：开赛时的仓库初始化、实验记录、提交额度管理、复盘答辩、多题并行时的总控。
 - 数学建模竞赛（国赛 CUMCM、美赛 MCM / ICM）：建模、写代码求解、写论文三个阶段，带算法资料、LaTeX 论文模板和 Word 论文排版工具。
-- 调用其他 agent：通过 ACP 在当前 agent 中调用 grok、agy、codex、opencode、pi、mcode（MiniMax Code）、hermes、dsh（DeepSeek Harness）、claude，委派任务或获取第二意见。
 
 ## 安装
 

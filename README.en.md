@@ -12,12 +12,11 @@ Agent Skills for Claude Code and Codex, covering Git workflows, data science com
 
 **hoobnn-skills** is a free, open-source (MIT) set of Agent Skills and a Claude Code plugin marketplace. It works with Claude Code, Codex, opencode, Grok Build and Antigravity CLI, and covers Git commit and worktree workflows, data science competition (Kaggle, Tianchi) workflows and math modeling contest (CUMCM, MCM / ICM) workflows. The skills follow the [Agent Skills](https://agentskills.io) spec and install with `npx skills add`; Antigravity and Grok are also supported.
 
-There are four groups:
+There are three groups:
 
 - Git workflow: write Conventional Commits messages, manage git worktrees, roll back, clean up branches, and set up gitmoji + commitlint + husky in a project.
 - Data science competitions (Kaggle, Tianchi, DataFountain and similar): repo setup at the start, experiment records, submission quota, retrospectives and defense prep, and coordinating several tasks at once.
 - Math modeling contests (CUMCM, MCM / ICM): modeling, solving in code and writing the paper, with algorithm notes, LaTeX paper templates and Word paper formatting tools.
-- Calling other agents: hand a task to, or get a second opinion from, another agent such as grok, agy, codex, opencode, pi, mcode (MiniMax Code), hermes, dsh (DeepSeek Harness) or claude over ACP.
 
 Skill descriptions and prompts are written in Chinese.
 
