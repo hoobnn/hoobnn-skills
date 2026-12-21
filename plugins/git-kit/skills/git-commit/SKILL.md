@@ -80,15 +80,6 @@ header：`<emoji> <type>(<scope>)?: <subject>`，≤ 72 字符，祈使语气。
 ## 示例
 
 ```text
-✨ feat(auth): add OAuth2 login flow
-
-- implement Google and GitHub third-party login
-- add user authorization callback handling
-
-Closes #42
-```
-
-```text
 ✨ feat(api)!: redesign authentication API
 
 - migrate from session-based to JWT authentication
@@ -96,5 +87,3 @@ Closes #42
 
 BREAKING CHANGE: all clients must update their integration
 ```
-
-拆分示例：`✨ feat(types): add payment method type defs` / `📝 docs: update API docs for new types` / `✅ test: add unit tests for payment types`。

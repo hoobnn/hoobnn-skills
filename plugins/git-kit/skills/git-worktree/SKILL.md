@@ -67,9 +67,8 @@ echo "$root/$key/$(printf '%s' "$NAME" | tr / -)"
 这一节依赖 Claude Code 的会话级工具；Codex 等其他环境没有对应机制，直接提示用户在新会话里进入该目录。
 
 - Bash 里 `cd` 切不动：每次调用结束后 harness 会把 cwd 重置回原目录。
-- 用 harness 内置工具 `EnterWorktree(path: "<绝对路径>")`。它的 `path` 参数支持进入一个**已注册到当前仓库**
-  的现有 worktree；这里的目录是用 `git worktree add` 注册的，出现在 `git worktree list` 里，
-  所以能通过校验。`EnterWorktree` / `ExitWorktree` 是会话级工具，不是斜杠命令，所以不写进本 skill 的 `allowed-tools`。
+- 用 harness 内置工具 `EnterWorktree(path: "<绝对路径>")`，它能进入已注册到当前仓库的 worktree
+  （即 `git worktree list` 里有的）。
 - 切换后 `pwd && git branch --show-current` 验证。
 - 因为是用 `path` 进入已存在的 worktree（不是用 `name` 新建），`ExitWorktree(action: "keep")` 返回原目录时不会删掉它。
 - 若 `EnterWorktree` 拒绝该路径，退回到提示用户在新会话里手动进入该目录。
@@ -82,7 +81,6 @@ echo "$root/$key/$(printf '%s' "$NAME" | tr / -)"
 
 ## Notes
 
-- worktree 共享 `.git`，不额外占仓库空间。
 - 旧版本把 worktree 建在主仓库旁边的 `<repo>.worktrees/`、`.worktree-<repo>/` 或 `.worktrees/` 下。`list` 时发现注册路径
   不在根目录下，提示可用 `git worktree move <旧路径> <新路径>` 迁过去，迁完删掉空的旧目录。迁移时注意：
   - 先确认没有会话正在用它；`move` 不会建上级目录，先 `mkdir -p`。

@@ -30,8 +30,6 @@ description: >-
 subject 非空、header ≤ 72 字符、body / footer 前留空行（warning 级）。
 完整 type↔emoji 表以 `assets/commitlint.config.emoji.js` 为准，不要手敲。
 
-示例：`🐛 fix(ui): close popover when app loses focus`
-
 ## 落地流程
 
 每一步先看现状再动手，目标项目可能已部分配置过。
