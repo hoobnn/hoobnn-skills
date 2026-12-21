@@ -1,4 +1,4 @@
-**CRITICAL: You MUST complete these steps in order. Do not skip ahead to writing code.**
+Complete these steps in order: which script applies depends on whether the PDF has fillable fields.
 
 If you need to fill out a PDF form, first check to see if the PDF has fillable form fields. Run this script from this file's directory:
  `python scripts/check_fillable_fields <file.pdf>`, and depending on the result go to either the "Fillable fields" or "Non-fillable fields" and follow those instructions.
@@ -179,16 +179,16 @@ Use this when the PDF is scanned/image-based and structure extraction found no u
 
 ### B.2: Initial Field Identification
 
-Examine each page image to identify form sections and get **rough estimates** of field locations:
+Examine each page image to identify form sections and estimate field locations:
 - Form field labels and their approximate positions
 - Entry areas (lines, boxes, or blank spaces for text input)
 - Checkboxes and their approximate locations
 
-For each field, note approximate pixel coordinates (they don't need to be precise yet).
+For each field, note the pixel coordinates.
 
-### B.3: Zoom Refinement (CRITICAL for accuracy)
+### B.3: Zoom Refinement
 
-For each field, crop a region around the estimated position to refine coordinates precisely.
+On a clean page with clear box edges, use the B.2 coordinates directly. Crop and refine a field when its edges are hard to read on the full page: small or densely packed fields, faint lines, or a noisy or skewed scan.
 
 **Create a zoomed crop using ImageMagick:**
 ```bash
@@ -219,7 +219,7 @@ Example: If the crop started at (50, 120) and the entry box starts at (52, 18) w
 - entry_x0 = 52 + 50 = 102
 - entry_top = 18 + 120 = 138
 
-**Repeat for each field**, grouping nearby fields into single crops when possible.
+**Repeat for each field that needs it**, grouping nearby fields into single crops when possible.
 
 ### B.4: Create fields.json with Refined Coordinates
 
@@ -242,7 +242,7 @@ Create fields.json using `image_width` and `image_height` (signals image coordin
 }
 ```
 
-**Important**: Use `image_width`/`image_height` and the refined pixel coordinates from the zoom analysis.
+**Important**: Use `image_width`/`image_height` and the pixel coordinates from B.2, refined in B.3 where needed.
 
 ### B.5: Validate Bounding Boxes
 
