@@ -14,7 +14,7 @@ Claude Code、Codex 通用的 Agent Skills，涵盖 Git 工作流、数据竞赛
 
 目前包含三组：
 
-- Git 工作流：生成 Conventional Commits 提交信息、管理 git worktree、回滚、清理分支，以及给项目配好 gitmoji + commitlint + husky。
+- Git 工作流：生成 Conventional Commits 提交信息、管理 git worktree、回滚，以及给项目配好 gitmoji + commitlint + husky。
 - 数据竞赛（Kaggle、天池、DataFountain 等）：开赛时的仓库初始化、实验记录、提交额度管理、复盘答辩、多题并行时的总控。
 - 数学建模竞赛（国赛 CUMCM、美赛 MCM / ICM）：建模、写代码求解、写论文三个阶段，带算法资料、LaTeX 论文模板和 Word 论文排版工具。
 
@@ -76,7 +76,6 @@ npx skills update -g -y
 | `git-commit` | 看改动生成 Conventional Commits 提交信息，跟随项目的 commitlint 配置（没有配置时默认带 emoji），改动太杂时会建议拆开提交 | `/git-commit --all` |
 | `git-worktree` | 在 `~/worktrees/<host>/<owner>/<repo>/` 下集中创建、列出、删除 worktree，可以把未提交的改动一起带过去 | `/git-worktree add feature-ui` |
 | `git-rollback` | 把分支回滚到某个历史版本：先查未提交改动、自动建备份分支、预览，再 reset 或 revert（含 merge 提交也能回滚） | `/git-rollback --branch dev` |
-| `git-clean-branches` | 清理已合并（含 squash / rebase 合并）或很久没动的分支，跳过被 worktree 占用的分支，不删 `upstream` 上的分支 | `/git-clean-branches --dry-run` |
 | `gitmoji-commitlint-setup` | 给项目装 commitlint 和 husky 的 commit-msg 钩子，gitmoji 风格和纯 Conventional Commits 二选一 | 「给这个项目配上 gitmoji 提交规范」 |
 
 ### 数据竞赛（comp-kit）

@@ -11,7 +11,7 @@
     {
       "name": "git-kit",
       "source": "./plugins/git-kit",
-      "description": "Git 工作流工具集：gitmoji + commitlint 提交规范落地，以及 git-commit / git-rollback / git-clean-branches / git-worktree 等 Git skill。"
+      "description": "Git 工作流工具集：gitmoji + commitlint 提交规范落地，以及 git-commit / git-rollback / git-worktree 等 Git skill。"
     },
     {
       "name": "comp-kit",

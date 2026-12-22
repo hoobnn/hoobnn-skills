@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "git-kit",
-  "description": "Git 工作流工具集：gitmoji + commitlint 提交规范落地，以及 git-commit / git-rollback / git-clean-branches / git-worktree 等 Git skill。",
+  "description": "Git 工作流工具集：gitmoji + commitlint 提交规范落地，以及 git-commit / git-rollback / git-worktree 等 Git skill。",
   "version": "0.3.1",
   "author": {
     "name": "hoobnn",

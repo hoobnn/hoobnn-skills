@@ -14,7 +14,7 @@ Agent Skills for Claude Code and Codex, covering Git workflows, data science com
 
 There are three groups:
 
-- Git workflow: write Conventional Commits messages, manage git worktrees, roll back, clean up branches, and set up gitmoji + commitlint + husky in a project.
+- Git workflow: write Conventional Commits messages, manage git worktrees, roll back, and set up gitmoji + commitlint + husky in a project.
 - Data science competitions (Kaggle, Tianchi, DataFountain and similar): repo setup at the start, experiment records, submission quota, retrospectives and defense prep, and coordinating several tasks at once.
 - Math modeling contests (CUMCM, MCM / ICM): modeling, solving in code and writing the paper, with algorithm notes, LaTeX paper templates and Word paper formatting tools.
 
@@ -78,7 +78,6 @@ Skills installed from the plugin marketplace update with the plugin.
 | `git-commit` | Reads the diff and writes a Conventional Commits message that follows the project's commitlint config (emoji by default when there is none); suggests splitting mixed changes | `/git-commit --all` |
 | `git-worktree` | Creates, lists and removes worktrees under a central `~/worktrees/<host>/<owner>/<repo>/`, optionally carrying over uncommitted changes | `/git-worktree add feature-ui` |
 | `git-rollback` | Rolls a branch back to an earlier version: checks for uncommitted changes, makes a backup branch, previews, then runs reset or revert (merge-safe) | `/git-rollback --branch dev` |
-| `git-clean-branches` | Removes merged (including squash / rebase merged) or stale branches; skips worktree-checked-out branches and never deletes on `upstream` | `/git-clean-branches --dry-run` |
 | `gitmoji-commitlint-setup` | Adds commitlint and a husky commit-msg hook to a project, gitmoji style or plain Conventional Commits | "set up gitmoji commit rules for this project" |
 
 ### Data science competitions (comp-kit)
