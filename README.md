@@ -10,7 +10,7 @@ Claude Code、Codex 通用的 Agent Skills，涵盖 Git 工作流、数据竞赛
 
 </div>
 
-**hoobnn-skills** 是一组免费开源（MIT）的 Agent Skills，也是 Claude Code 插件市场：适用于 Claude Code、Codex、opencode、Grok Build 和 Antigravity CLI，包含 Git 提交与 worktree 工作流、数据竞赛（Kaggle / 天池）流程和数学建模（国赛 / 美赛）流程。遵循 [Agent Skills](https://agentskills.io) 规范，通过 `npx skills add` 安装，同时支持 Antigravity 和 Grok。
+**hoobnn-skills** 是一组免费开源（MIT）的 Agent Skills，也是 Claude Code 插件市场：适用于 Claude Code、Codex、opencode、Grok Build 和 Antigravity CLI，包含 Git 提交与 worktree 工作流、数据竞赛（Kaggle / 天池）流程和数学建模（国赛 / 美赛）流程。遵循 [Agent Skills](https://agentskills.io) 规范，通过 `npx skills add` 安装。
 
 目前包含三组：
 
