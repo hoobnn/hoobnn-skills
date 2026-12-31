@@ -1,27 +1,10 @@
 #!/usr/bin/env python3
-"""提交物校验脚手架（comp-kit / comp-submit）。
+"""提交物校验脚手架。按赛题定义 MANIFEST，领域规则用 @rule 注册。
 
-由 comp-init 拷贝到竞赛仓库的 `src/check_submission.py`。提交物支持三种形态：
-单文件（如 output.csv）、目录、ZIP 包（如"四文件提交包"）。按比赛定制三处：
+python src/check_submission.py submissions/<方案>/output.csv --log-snippet
+python src/check_submission.py dist/submission.zip --expect-sha256 <已登记的指纹>
 
-    1. MANIFEST      提交物形态与包内清单（必需条目 / 禁止条目 / 体积上限）
-    2. 条目 Spec     每个条目的内容约定：Table（列/行数/解析/取值/缺失/demo diff）
-                     或 File（存在性/体积/自定义 loader）
-    3. @rule         领域合法性规则，一个假设一个函数；按组断言用 @per_group 包装
-
-用法：
-
-    uv run python src/check_submission.py submissions/<方案名>/output.csv
-    uv run python src/check_submission.py dist/submission.zip --log-snippet
-
-设计原则：
-
-    - 所有校验脚本化，不靠肉眼；任一 FAIL 退出码为 1，可挂 pre-submit hook / CI。
-    - 全量断言而非抽查：合法性规则逐组检查，输出 `59/59 组合法` 这类全量结论。
-    - 校验通过后输出产物指纹（SHA-256 / 精确字节数 / MD5）与 experiment-log 粘贴块，
-      产物不入 git、指纹留痕。冻结登记与平台回读比对用 SHA-256 + 字节数。
-    - `--expect-sha256`：与已登记或回读到的指纹比对，不一致即 FAIL。
-    - 格式通过 ≠ 可以投：值不值得消耗额度由 gate_candidate.py 决定。
+CSV 需要 pandas。所有规则通过后输出 SHA-256、精确字节数和兼容旧台账的 MD5。
 """
 
 from __future__ import annotations
@@ -34,8 +17,6 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
-
-import pandas as pd
 
 # ======================================================================
 # 1. 条目 Spec 类型 —— 无需修改，供 MANIFEST 使用。
@@ -72,31 +53,25 @@ class Table(File):
 
 
 # ======================================================================
-# 2. MANIFEST —— 按比赛修改。默认示例：单 CSV（储能收益优化实战的约定）。
+# 2. MANIFEST —— 替换为当前比赛的约定。kind 可为 file、dir 或 zip。
 # ======================================================================
 
-MANIFEST = {
-    "kind": "file",                # "file" | "dir" | "zip"
-    "filename": "output.csv",      # 官方要求的提交物名字
-    "max_size_mb": None,           # 提交物总体积上限（MB）；None 不限
-    "forbid": [],                  # 禁止出现的条目（glob），单文件形态忽略
-    "entries": {
-        "output.csv": Table(
-            columns=["times", "实时价格", "power"],
-            n_rows=96 * 59,
-            parse={
-                "times": (lambda s: pd.to_datetime(s, format="%Y-%m-%d %H:%M:%S"), "北京时间字符串"),
-                "实时价格": (lambda s: pd.to_numeric(s, errors="raise"), "数值"),
-                "power": (lambda s: pd.to_numeric(s, errors="raise"), "数值"),
-            },
-            allowed_values={"power": {-1000.0, 0.0, 1000.0}},
-            no_nan=["times", "实时价格", "power"],
-            group_by=("times", lambda s: pd.to_datetime(s).dt.date),
-            demo=None,             # 如 "example/output_demo.csv"
-            lock_to_demo=[],       # 如 ["times"]
-        ),
-    },
-}
+MANIFEST = None
+
+# 单 CSV 示例。lock_to_demo 可用于固定样本 ID 及顺序，parse 作用于整列。
+# MANIFEST = {
+#     "kind": "file",
+#     "filename": "output.csv",
+#     "entries": {
+#         "output.csv": Table(
+#             columns=["id", "score"],
+#             demo="metadata/sample.csv",
+#             lock_to_demo=["id"],
+#             parse={"score": (lambda s: s.astype(float), "数值")},
+#             no_nan=["id", "score"],
+#         ),
+#     },
+# }
 
 # --- ZIP 包示例（多文件提交包，如"严格四文件提交包"）----------------------
 # MANIFEST = {
@@ -137,7 +112,11 @@ def per_group(entry: str):
             if gb is None:
                 return [f"Table('{entry}').group_by 未配置，无法按组断言"]
             col, transform = gb if isinstance(gb, tuple) else (gb, lambda s: s)
-            groups = df.groupby(transform(df[col]), sort=True)
+            import pandas as pd
+            keys = transform(df[col])
+            if df.empty or pd.isna(keys).any():
+                return [f"条目 {entry} 缺少有效分组数据"]
+            groups = df.groupby(keys, sort=True)
             errors, bad = [], 0
             for key, g in groups:
                 errs = check_group(g)
@@ -152,21 +131,10 @@ def per_group(entry: str):
     return deco
 
 
-# --- 示例规则（来自实战，替换为你的比赛的硬约束） -------------------------
+# 例：在上述 CSV 示例中，赛题若要求每个 ID 恰好出现一次，可加如下规则。
 # @rule
-# @per_group("output.csv")
-# def 充放电窗口合法(g: pd.DataFrame) -> list[str]:
-#     """每天最多一充一放，各为连续 8 点，先充后放，可全跳过。"""
-#     p = g["power"].to_numpy()
-#     errs = []
-#     charge = [i for i, v in enumerate(p) if v < 0]
-#     discharge = [i for i, v in enumerate(p) if v > 0]
-#     for name, idx in [("充电", charge), ("放电", discharge)]:
-#         if idx and (len(idx) != 8 or idx[-1] - idx[0] != 7):
-#             errs.append(f"{name}非连续 8 点: {idx}")
-#     if charge and discharge and charge[-1] >= discharge[0]:
-#         errs.append("放电早于充电（初始 SOC=0 必须先充后放）")
-#     return errs
+# def unique_ids(ctx):
+#     return ["ID 重复"] if ctx["output.csv"]["id"].duplicated().any() else []
 
 
 # ======================================================================
@@ -283,6 +251,8 @@ class Runner:
 
 
 def check_table(r: Runner, tag: str, spec: Table, fh, ctx: dict, entry: str):
+    import pandas as pd
+
     df = pd.read_csv(fh, encoding=spec.encoding, dtype=str)
 
     if spec.columns is not None:
@@ -292,7 +262,8 @@ def check_table(r: Runner, tag: str, spec: Table, fh, ctx: dict, entry: str):
     for col in spec.no_nan:
         def no_nan(c=col):
             bad = df[c].isna() | (df[c].astype(str).str.strip() == "")
-            require(not bad.any(), f"{int(bad.sum())} 个缺失/空值，首个在 index={int(bad.idxmax())}")
+            if bad.any():
+                raise CheckFailed(f"{int(bad.sum())} 个缺失/空值，首个在 index={int(bad.idxmax())}")
         r.check(f"{tag}无缺失: {col}", no_nan)
 
     parsed = df.copy()
@@ -303,9 +274,11 @@ def check_table(r: Runner, tag: str, spec: Table, fh, ctx: dict, entry: str):
     for col, allowed in spec.allowed_values.items():
         def check_values(c=col, a=allowed):
             bad = set(parsed[c].unique()) - a
-            require(not bad, f"非法取值 {[float(v) for v in sorted(bad)[:10]]}")
+            require(not bad, f"非法取值 {sorted(bad, key=str)[:10]}")
         r.check(f"{tag}取值合法: {col}", check_values)
 
+    if spec.lock_to_demo and not spec.demo:
+        raise CheckFailed("lock_to_demo 需要指定 demo 文件")
     if spec.demo:
         demo = pd.read_csv(spec.demo, encoding=spec.encoding, dtype=str)
         r.check(f"{tag}demo: 列结构一致", lambda: require(list(df.columns) == list(demo.columns), f"{list(df.columns)} != {list(demo.columns)}"))
@@ -313,7 +286,8 @@ def check_table(r: Runner, tag: str, spec: Table, fh, ctx: dict, entry: str):
         for col in spec.lock_to_demo:
             def lock_col(c=col):
                 diff = df[c] != demo[c]
-                require(not diff.any(), f"{int(diff.sum())} 行不一致，首个在 index={int(diff.idxmax())}")
+                if diff.any():
+                    raise CheckFailed(f"{int(diff.sum())} 行不一致，首个在 index={int(diff.idxmax())}")
             r.check(f"{tag}demo: 逐行一致: {col}", lock_col)
 
     ctx[entry] = parsed
@@ -332,6 +306,7 @@ def run_checks(path: Path) -> tuple[Runner, Artifact]:
         def zip_safety():
             bad = [n for n in names if n.startswith("/") or ".." in Path(n).parts]
             require(not bad, f"路径不安全的条目: {bad[:5]}")
+            require(len(names) == len(set(names)), "包内存在同名文件")
         r.check("zip 路径安全", zip_safety)
     if kind != "file":
         for pattern in MANIFEST.get("forbid", []):
@@ -400,11 +375,23 @@ def main() -> int:
     args = ap.parse_args()
     path: Path = args.file
 
-    if not path.exists():
-        print(f"[FAIL] 提交物存在 — {path} 不存在")
+    if not MANIFEST or not MANIFEST.get("entries"):
+        ap.error("请先按当前比赛的提交规范配置 MANIFEST 及其 entries")
+
+    kind = MANIFEST.get("kind")
+    if kind not in {"file", "dir", "zip"} or not MANIFEST.get("filename"):
+        ap.error("MANIFEST 需要指定 kind（file、dir 或 zip）与 filename")
+    if kind == "file" and set(MANIFEST["entries"]) != {MANIFEST["filename"]}:
+        ap.error("单文件校验的 entries 需要与 filename 一致")
+    if not (path.is_dir() if kind == "dir" else path.is_file()):
+        print(f"[FAIL] 提交物不存在或类型不匹配（期望 {kind}） — {path}")
         return 1
 
-    runner, art = run_checks(path)
+    try:
+        runner, art = run_checks(path)
+    except (OSError, zipfile.BadZipFile) as exc:
+        print(f"[FAIL] 提交物无法读取 — {exc}")
+        return 1
 
     for name, ok, detail in runner.results:
         print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail else ""))

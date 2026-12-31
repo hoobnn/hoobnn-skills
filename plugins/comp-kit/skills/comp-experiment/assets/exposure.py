@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """暴露度与流向分解（comp-kit / comp-experiment）。
 
-回答两个问题：候选相对**线上锚点包**改动了多少个预测单元（能不能被线上测出），
-以及这些改动往哪个方向流、每个流向按单步分辨率值多少（该不该投、该改设计还是调参）。
-拷贝为竞赛仓库的 `src/exposure.py`；输出 JSON 的 changed / total / flows 三个字段
-与 gate_candidate.measure_exposure 的约定一致，可直接接入门禁。
+按唯一 ID 对齐候选、锚点与可选真值，统计改动数量和方向。
+JSON 的 changed / total / flows 可供 gate_candidate.measure_exposure 使用。
 
 用法：
 
@@ -16,19 +14,17 @@
   # 数值预测：|差| > tol 算改动
   uv run python src/exposure.py --cand a.csv --anchor b.csv --id-col id --pred-col score --tol 1e-6
 
-判读：等效翻转实例数 ≤ 4 的流向标「噪声带内」；暴露度是必要条件不是充分条件——够暴露的候选
-仍可能线上为负，但不够暴露的候选投出去一定测不出。
+真值用于计算分类的净答对数。仅在单步增益近似恒定时用 --step 估算分差。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections import Counter
 from pathlib import Path
-
-NOISE_BAND = 4
 
 
 def main() -> int:
@@ -43,17 +39,35 @@ def main() -> int:
     ap.add_argument("--true-col", default="y_true")
     ap.add_argument("--tol", type=float, default=None, help="数值预测的改动阈值")
     ap.add_argument("--step", type=float, default=None, help="单步分辨率，用于给流向定价")
+    ap.add_argument("--noise-band", type=int, help="按赛题指定净答对数的绝对值阈值")
     ap.add_argument("--min-exposure", type=int, default=None, help="暴露度门槛（可选，只用于判读）")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
-    cand = pd.read_csv(args.cand)[[args.id_col, args.pred_col]].rename(columns={args.pred_col: "cand"})
-    anchor = pd.read_csv(args.anchor)[[args.id_col, args.pred_col]].rename(columns={args.pred_col: "anchor"})
-    df = anchor.merge(cand, on=args.id_col, how="outer", indicator=True)
-    missing = df[df["_merge"] != "both"]
-    df = df[df["_merge"] == "both"].drop(columns="_merge")
+    if args.tol is not None and (not math.isfinite(args.tol) or args.tol < 0):
+        ap.error("--tol 应为非负有限值")
+    if args.step is not None and (not math.isfinite(args.step) or args.step <= 0):
+        ap.error("--step 应为正有限值")
+    if any(t is not None and t < 0 for t in (args.noise_band, args.min_exposure)):
+        ap.error("--noise-band 和 --min-exposure 应为非负整数")
+
+    def read(path, column):
+        data = pd.read_csv(path, dtype={args.id_col: str})
+        if column == args.id_col or {column, args.id_col} - set(data.columns):
+            ap.error(f"{path} 需要不同的 ID 列 {args.id_col} 和数据列 {column}")
+        if data.empty or data[[args.id_col, column]].isna().any().any() or data[args.id_col].duplicated().any():
+            ap.error(f"{path} 需要非空数据、唯一 ID 和完整取值")
+        return data.set_index(args.id_col)[column]
+
+    df = pd.DataFrame({"anchor": read(args.anchor, args.pred_col), "cand": read(args.cand, args.pred_col)})
+    if df.isna().any().any():
+        ap.error("候选与锚点的 ID 集合不一致")
 
     if args.tol is not None:
+        import numpy as np
+        df = df.apply(pd.to_numeric, errors="coerce")
+        if not np.isfinite(df.to_numpy()).all():
+            ap.error("--tol 需要有限的数值预测")
         changed_mask = (df["cand"] - df["anchor"]).abs() > args.tol
         df["flow"] = ["up" if c > a else "down" for c, a in zip(df["cand"], df["anchor"])]
     else:
@@ -65,22 +79,25 @@ def main() -> int:
     res = {
         "changed": int(changed_mask.sum()),
         "total": int(len(df)),
-        "ids_missing_one_side": int(len(missing)),
+        "ids_missing_one_side": 0,
         "flows": dict(flows.most_common()),
     }
     if args.min_exposure is not None:
         res["exposure_pass"] = res["changed"] >= args.min_exposure
 
     if args.truth is not None:
-        truth = pd.read_csv(args.truth)[[args.id_col, args.true_col]]
-        ch = changed.merge(truth, on=args.id_col, how="inner")
-        ch["gain"] = (ch["cand"] == ch[args.true_col]).astype(int) - (ch["anchor"] == ch[args.true_col]).astype(int)
+        truth = read(args.truth, args.true_col)
+        if len(truth) != len(df) or not df.index.isin(truth.index).all():
+            ap.error("真值与预测的 ID 集合不一致")
+        ch = changed.copy()
+        labels = truth.reindex(ch.index)
+        ch["gain"] = (ch["cand"] == labels).astype(int) - (ch["anchor"] == labels).astype(int)
         per_flow = []
         for flow, g in ch.groupby("flow"):
             net = int(g["gain"].sum())
             row = {"flow": flow, "n": int(len(g)), "became_correct": int((g["gain"] == 1).sum()),
                    "became_wrong": int((g["gain"] == -1).sum()), "net_equiv_instances": net,
-                   "noise_band": abs(net) <= NOISE_BAND}
+                   "noise_band": None if args.noise_band is None else abs(net) <= args.noise_band}
             if args.step:
                 row["priced_delta"] = net * args.step
             per_flow.append(row)
@@ -88,13 +105,12 @@ def main() -> int:
         net_total = int(ch["gain"].sum())
         res["per_flow"] = per_flow
         res["net_equiv_instances"] = net_total
-        res["noise_band"] = abs(net_total) <= NOISE_BAND
+        res["noise_band"] = None if args.noise_band is None else abs(net_total) <= args.noise_band
         if args.step:
             res["priced_delta_total"] = net_total * args.step
             res["priced_delta_in_steps"] = float(net_total)
 
-    print(f"暴露度 {res['changed']}/{res['total']}"
-          + (f"（缺失一侧 {res['ids_missing_one_side']}）" if res["ids_missing_one_side"] else ""))
+    print(f"暴露度 {res['changed']}/{res['total']}")
     for flow, n in list(flows.most_common())[:10]:
         print(f"  {flow}: {n}")
     if "per_flow" in res:

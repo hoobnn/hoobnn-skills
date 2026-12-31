@@ -16,7 +16,7 @@ There are three groups:
 
 - Git workflow: write Conventional Commits messages, manage git worktrees, roll back, and set up gitmoji + commitlint + husky in a project.
 - Data science competitions (Kaggle, Tianchi, DataFountain and similar): repo setup at the start, experiment records, submission quota, retrospectives and defense prep, and coordinating several tasks at once.
-- Math modeling contests (CUMCM, MCM / ICM): modeling, solving in code and writing the paper, with algorithm notes, LaTeX paper templates and Word paper formatting tools.
+- Math modeling contests (CUMCM, MCM / ICM). Select a model, solve a problem, plot results or write a paper, independently or together.
 
 Skill descriptions and prompts are written in Chinese.
 
@@ -75,10 +75,10 @@ Skills installed from the plugin marketplace update with the plugin.
 
 | Skill | What it does | Example |
 |---|---|---|
-| `git-commit` | Reads the diff and writes a Conventional Commits message that follows the project's commitlint config (emoji by default when there is none); suggests splitting mixed changes | `/git-commit --all` |
+| `git-commit` | Reviews changes, drafts messages, suggests splits or commits with project conventions. Defaults to emoji without a config | `/git-commit --all` |
 | `git-worktree` | Creates, lists and removes worktrees under a central `~/worktrees/<host>/<owner>/<repo>/`, optionally carrying over uncommitted changes | `/git-worktree add feature-ui` |
-| `git-rollback` | Rolls a branch back to an earlier version: checks for uncommitted changes, makes a backup branch, previews, then runs reset or revert (merge-safe) | `/git-rollback --branch dev` |
-| `gitmoji-commitlint-setup` | Adds commitlint and a husky commit-msg hook to a project, gitmoji style or plain Conventional Commits | "set up gitmoji commit rules for this project" |
+| `git-rollback` | Previews local history without changing the repo. After confirmation, creates a backup and runs reset or revert | `/git-rollback --branch dev` |
+| `gitmoji-commitlint-setup` | Installs or diagnoses commitlint and Husky with gitmoji or plain Conventional Commits. Tests the hook with valid and invalid messages | "set up gitmoji commit rules for this project" |
 
 ### Data science competitions (comp-kit)
 
@@ -86,17 +86,17 @@ These are distilled from two competitions: a time-series decision task, and a CV
 
 | Skill | What it does |
 |---|---|
-| `comp-init` | Sets up a competition repo: layout, an AGENTS.md entry file, archived rules and materials, data audit, validation scheme, score bounds and the smallest difference one submission can resolve |
-| `comp-experiment` | Keeps experiments trustworthy: one variable at a time, folds grouped by data source, like-for-like baselines, graded evidence; also for judging whether an offline gain will show up on the leaderboard |
-| `comp-submit` | Submission management: scripted checks before submitting, entry gates, evidence and receipts per submission, daily quota budget, probe submissions, B-leaderboard freeze |
-| `comp-retrospective` | Retrospectives and defense prep: playbook, list of disproved ideas, offline vs. leaderboard calibration, slides and Q&A |
-| `comp-campaign` | Running several tasks at once: dashboard, quota and who may submit, sharing machines, subagent rules, overnight watch and wake-ups |
+| `comp-init` | Sets up a competition repo, archives rules, audits data and validates local baselines. Online submissions require authorization |
+| `comp-experiment` | Designs comparable experiments, diagnoses leakage and score discrepancies, and records findings and limits |
+| `comp-submit` | Checks artifacts, plans a single task’s quota, tracks uploads, acceptance and scores, and prepares frozen packages |
+| `comp-retrospective` | Uses experiments and receipts to assess which gains transferred to the leaderboard, plan next steps and prepare a defense |
+| `comp-campaign` | Coordinates progress, submission authority, quotas, shared compute and remote training across tasks |
 
 ### Math modeling (math-modeling)
 
 | Skill | What it does |
 |---|---|
-| `math-modeling` | Three-role workflow for CUMCM / MCM (modeler, programmer, writer), with notes on 7 algorithm families, stage gates with optional subagent review, and six helper tools: docx, latex, figure, xlsx, pdf and paper search |
+| `math-modeling` | Supports modeling, implementation and writing independently. Includes notes on seven algorithm families, input and figure checks, Word and LaTeX validation, Excel, PDF and paper search |
 
 ## Supported agents
 
@@ -133,6 +133,9 @@ agy doesn't read `~/.agents/skills` globally. Register it once in `~/.gemini/con
 **How is this different from other skill collections?** It only holds the workflows the author uses repeatedly for Git, data science competitions and math modeling, kept short. For broader general-purpose collections, look through the [Agent Skills](https://agentskills.io) ecosystem.
 
 ## Conventions for writing skills
+
+- Keep the entry point focused on when to use the skill, key decisions and operational boundaries. Link to specialist material as needed. Automate objective checks and treat rules of thumb as guidance.
+- Check script changes against actual files or small fixtures. Test routing against similar tasks after changing descriptions. See the [evaluation guide](evals/README.md).
 
 - Skills live at `plugins/<plugin>/skills/<name>/SKILL.md`. The frontmatter `name` is lowercase with hyphens and matches the folder name; quote values that start with `[` or `<`, or `npx skills` skips the skill.
 - Don't put a second `SKILL.md` inside a skill folder. Name sub-documents something else (e.g. `GUIDE.md`), or Codex and opencode register them as separate skills.

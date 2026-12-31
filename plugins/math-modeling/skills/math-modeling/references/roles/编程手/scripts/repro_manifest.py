@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""生成可复现运行清单，并隔离 SKILL_ROOT 与 PROJECT_ROOT。"""
+"""生成运行清单，或在重跑前复验输入文件指纹。"""
 
 import argparse
 import hashlib
@@ -84,13 +84,39 @@ def resolve_output(project_root, relative_output):
     return output
 
 
+def verify_inputs(manifest_path: Path) -> int:
+    """只读验证清单中的输入，不执行清单内的命令。"""
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = manifest["input_files"]
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("清单中没有可复验的输入文件")
+        changed = []
+        for entry in entries:
+            path = Path(entry["path"])
+            if (not path.is_file() or path.stat().st_size != entry["bytes"]
+                    or sha256_file(path) != entry["sha256"]):
+                changed.append(str(path))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"ERROR 无法复验输入: {exc}", file=sys.stderr)
+        return 1
+    for name in changed:
+        print(f"ERROR 输入已变更或不存在: {name}", file=sys.stderr)
+    if changed:
+        return 1
+    print(f"INFO {len(entries)} 个输入文件指纹一致")
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="生成数学建模复现清单")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", required=True)
-    parser.add_argument("--input", action="append", default=[])
-    parser.add_argument("--seed", required=True, type=int)
+    parser.add_argument("--input", action="append", default=[], help="输入路径，支持重复指定")
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--parameters", default="{}", help="JSON 对象")
-    parser.add_argument("--command", required=True)
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--command", help="记录复现命令")
+    operation.add_argument("--verify", action="store_true", help="复验 --output 清单中的输入指纹")
     parser.add_argument("--package", action="append", default=[])
     parser.add_argument("--runtime", choices=["python", "matlab"], default="python")
     parser.add_argument("--runtime-version")
@@ -100,6 +126,12 @@ def main() -> int:
     args = parser.parse_args()
 
     output = resolve_output(args.project_root, args.output)
+    if args.verify:
+        return verify_inputs(output)
+    if not args.command.strip():
+        parser.error("--command 不能为空")
+    if output in (Path(path).resolve() for path in args.input):
+        parser.error("输出不能覆盖输入文件")
     if output.exists() and not args.overwrite:
         print(f"错误: 输出已存在，未覆盖: {output}", file=sys.stderr)
         return 1

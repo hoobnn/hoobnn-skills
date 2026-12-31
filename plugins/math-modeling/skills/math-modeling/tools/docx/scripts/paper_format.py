@@ -290,65 +290,44 @@ def _document_texts(doc):
 
 
 def _content_units(text):
-    """按中文字符和连续拉丁字母/数字词计数，用于中英文混排篇幅预警。"""
+    """按中文字符和连续拉丁字母/数字词计数。"""
     return len(re.findall(r"[\u4e00-\u9fff]|[A-Za-z0-9]+", text))
 
 
-def _markdown_residual_issues(doc):
-    """识别转换后不应继续出现在 DOCX 正文中的常见 Markdown 标记。"""
+def _check_residuals(texts, errors, warnings):
+    """明确的格式残留阻断验收，有歧义的符号提示复核。"""
     patterns = (
-        (re.compile(r"```"), "代码围栏 ```"),
-        (re.compile(r"\*\*[^*\n]+\*\*"), "粗体标记 **...**"),
-        (re.compile(r"`[^`\n]+`"), "行内代码标记 `...`"),
-        (re.compile(r"^\s{0,3}#{1,6}\s+\S"), "标题标记 #"),
-        (re.compile(r"^\s*[-+*]\s+\S"), "行首列表标记"),
-        (re.compile(r"^\s*\$\$.+\$\$\s*$"), "行间公式定界符 $$"),
-        (re.compile(r"(?<!\$)\$(?!\$)\S(?:.*?\S)?\$(?!\$)"), "行内公式定界符 $"),
+        (re.compile(r"```"), "代码围栏 ```", errors),
+        (re.compile(r"\*\*[^*\n]+\*\*"), "粗体标记 **...**", errors),
+        (re.compile(r"`[^`\n]+`"), "行内代码标记 `...`", errors),
+        (re.compile(r"^\s{0,3}#{1,6}\s+\S"), "标题标记 #", errors),
+        (re.compile(r"^\s*[-+*]\s+\S"), "行首列表标记", warnings),
+        (re.compile(r"^\s*\$\$.+\$\$\s*$"), "行间公式定界符 $$", errors),
+        (re.compile(r"(?<!\$)\$(?!\$)\S(?:.*?\S)?\$(?!\$)"), "行内公式定界符 $", warnings),
         (
             re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$"),
-            "Markdown 表格分隔行",
+            "Markdown 表格分隔行", errors,
         ),
-        (re.compile(r"^\s*\|[^\n]*\|[^\n]*\|?\s*$"), "Markdown 表格行"),
+        (re.compile(r"^\s*\|[^\n]*\|[^\n]*\|?\s*$"), "Markdown 表格行", warnings),
+        (re.compile(r"门禁|独立验收|\bsubagent\b|子代理|质检|证据大纲|复现清单|回执", re.I),
+         "内部流程术语", warnings),
     )
-    issues = []
-    for index, text in enumerate(_document_texts(doc), start=1):
-        for pattern, label in patterns:
+    for index, text in enumerate(texts, start=1):
+        for pattern, label, issues in patterns:
             if pattern.search(text):
                 excerpt = text if len(text) <= 80 else text[:77] + "..."
-                issues.append(f"疑似 Markdown 格式残留（文本 {index}，{label}）：{excerpt}")
-    return issues
-
-
-def _internal_process_issues(doc):
-    """识别不应出现在论文正文中的内部流程术语（门禁、Subagent 质检、W1/W2 等）。
-
-    这些词只属于项目内的流程管控与对话交互，不是论文内容；一旦进入 DOCX，
-    说明正文被内部流程污染，需清除后重新导出。
-    """
-    patterns = (
-        (re.compile(r"门禁|阶段门禁|门禁状态|独立验收", re.IGNORECASE), "内部流程词：门禁"),
-        (re.compile(r"\bsubagent\b|子代理", re.IGNORECASE), "内部流程词：Subagent/子代理"),
-        (re.compile(r"质检简报|证据大纲|复现清单|质检回执|门禁回执", re.IGNORECASE), "内部验收产物"),
-        (re.compile(r"质检|回执"), "内部流程词：质检/回执"),
-    )
-    issues = []
-    for index, text in enumerate(_document_texts(doc), start=1):
-        for pattern, label in patterns:
-            if pattern.search(text):
-                excerpt = text if len(text) <= 80 else text[:77] + "..."
-                issues.append(f"疑似内部流程术语残留（文本 {index}，{label}）：{excerpt}")
-    return issues
+                issues.append(f"疑似残留（文本 {index}，{label}）：{excerpt}")
 
 
 def _numbered_object_issues(doc, kind, object_count):
-    caption_pattern = re.compile(rf"^\s*{kind}\s*(\d+)(?!\d)")
-    reference_pattern = re.compile(rf"{kind}\s*(\d+)(?!\d)")
+    label = r"(?:图|\bfig(?:ure|\.)?)" if kind == "图" else r"(?:表|\btable)"
+    reference_pattern = re.compile(rf"{label}\s*(\d+)(?!\d)", re.I)
     captions = {}
     body_references = set()
     for paragraph in doc.paragraphs:
         text = paragraph.text.strip()
-        caption = caption_pattern.match(text)
-        if caption:
+        caption = reference_pattern.match(text)
+        if caption and int(caption.group(1)) not in captions:
             captions[int(caption.group(1))] = text
         else:
             body_references.update(int(number) for number in reference_pattern.findall(text))
@@ -366,15 +345,13 @@ def _numbered_object_issues(doc, kind, object_count):
     return issues
 
 
-def _reference_issues(paragraphs):
+def _reference_issues(paragraphs, warnings, required):
     split_at = next(
-        (index for index, p in enumerate(paragraphs) if p.text.strip().lower() in {"参考文献", "references"}),
+        (index for index, p in enumerate(paragraphs)
+         if "".join(p.text.lower().split()) in {"参考文献", "references", "bibliography"}),
         None,
     )
-    if split_at is None:
-        return ["未找到参考文献章节"]
     body = "\n".join(p.text for p in paragraphs[:split_at])
-    bibliography = [p.text.strip() for p in paragraphs[split_at + 1:] if p.text.strip()]
     cited = set()
     for group in re.findall(r"\[([0-9,，\-–—\s]+)\]", body):
         for item in re.split(r"[,，]", group):
@@ -388,6 +365,14 @@ def _reference_issues(paragraphs):
                     cited.update(range(start, end + 1))
             elif item.isdigit():
                 cited.add(int(item))
+    if split_at is None:
+        if required or cited:
+            return ["未找到参考文献章节"]
+        warnings.append("未发现数字引文或参考文献章节，请确认是否需要列出来源")
+        return []
+    bibliography = [p.text.strip() for p in paragraphs[split_at + 1:] if p.text.strip()]
+    if not bibliography:
+        return ["参考文献章节为空"]
     listed = {
         int(match.group(1))
         for text in bibliography
@@ -398,7 +383,7 @@ def _reference_issues(paragraphs):
     return issues
 
 
-def validate_paper_structure(
+def _paper_report(
     doc,
     contest="cumcm",
     *,
@@ -408,84 +393,76 @@ def validate_paper_structure(
     min_figures=None,
     min_tables=None,
     rendered_pages=None,
+    min_pages=None,
     target_pages=None,
     official_max_pages=None,
-    require_rendered_pages=True,
+    require_rendered_pages=False,
+    require_references=False,
 ):
-    """检查官方结构、Markdown 残留、篇幅目标、公式图表、编号引用和文献。"""
+    """数量只统计，明确指定的上下限才用于验收。"""
     profile = get_profile(contest)
     texts = [paragraph.text.strip() for paragraph in doc.paragraphs if paragraph.text.strip()]
     errors = []
     if not texts:
         errors.append("缺少论文标题")
-    full_text = "\n".join(texts)
+    all_texts = _document_texts(doc)
+    full_text = "\n".join(all_texts)
     for marker in profile.required_markers:
         if marker == "Summary":
-            present = any(text.lower() in {"summary", "summary sheet"} for text in texts)
+            present = any(" ".join(text.lower().split()) in {"summary", "summary sheet"} for text in texts)
         elif marker.endswith("："):
-            present = any(text.startswith(marker) for text in texts)
+            present = any("".join(text.split()).replace(":", "：").startswith(marker) for text in texts)
         else:
-            present = marker in texts
+            present = any("".join(text.split()) == "".join(marker.split()) for text in texts)
         if not present:
             label = "摘要" if marker == "摘 要" else "关键词" if marker == "关键词：" else marker
-            errors.append(f"缺少官方结构项: {label}")
+            errors.append(f"缺少模板结构项: {label}")
     if "[待补充" in full_text:
         errors.append("论文仍含 [待补充] 占位符")
-    errors.extend(_markdown_residual_issues(doc))
-    errors.extend(_internal_process_issues(doc))
-    if not quality_checks:
-        return errors
+    warnings = []
+    _check_residuals(all_texts, errors, warnings)
+    metrics = {
+        "content_units": _content_units(full_text),
+        "rendered_pages": rendered_pages,
+        "equations": len(doc._element.findall(f".//{qn('m:oMath')}")),
+        "figures": len(doc._element.findall(f".//{qn('a:blip')}")),
+        "tables": len(doc.tables),
+    }
+    if quality_checks:
+        errors.extend(_numbered_object_issues(doc, "图", metrics["figures"]))
+        errors.extend(_numbered_object_issues(doc, "表", metrics["tables"]))
+        errors.extend(_reference_issues(doc.paragraphs, warnings, require_references))
 
-    if contest.lower() == "cumcm":
-        min_content_units = 15000 if min_content_units is None else min_content_units
-        min_equations = 5 if min_equations is None else min_equations
-        min_figures = 8 if min_figures is None else min_figures
-        min_tables = 3 if min_tables is None else min_tables
-        target_pages = 20 if target_pages is None else target_pages
-        official_max_pages = 30 if official_max_pages is None else official_max_pages
+    for key, label, minimum in (
+        ("content_units", "字词单位", min_content_units),
+        ("equations", "可编辑公式", min_equations),
+        ("figures", "图", min_figures),
+        ("tables", "表", min_tables),
+        ("rendered_pages", "渲染页数", min_pages),
+    ):
+        if minimum is None:
+            continue
+        if minimum < 0:
+            errors.append(f"{label}下限不能为负数")
+        elif metrics[key] is not None and metrics[key] < minimum:
+            errors.append(f"{label} {metrics[key]}，低于要求 {minimum}")
+
+    if rendered_pages is None:
+        required = require_rendered_pages or min_pages is not None or official_max_pages is not None
+        (errors if required else warnings).append("未提供实际渲染页数，未核验页数")
+    elif rendered_pages < 1:
+        errors.append("实际渲染页数必须为正数")
     else:
-        min_content_units = 0 if min_content_units is None else min_content_units
-        min_equations = 0 if min_equations is None else min_equations
-        min_figures = 8 if min_figures is None else min_figures
-        min_tables = 0 if min_tables is None else min_tables
-
-    all_text = "\n".join(_document_texts(doc))
-    units = _content_units(all_text)
-    equations = len(doc._element.findall(f".//{qn('m:oMath')}"))
-    figures = len(doc._element.findall(f".//{qn('a:blip')}"))
-    tables = len(doc.tables)
-    if units < min_content_units:
-        errors.append(
-            f"预警：正文约 {units} 字词单位，低于 {min_content_units} 的质量目标；"
-            "该目标不是 CUMCM 官方最低字数，可按当届规则或用户要求覆盖"
-        )
-    if equations < min_equations:
-        errors.append(f"预警：仅检测到 {equations} 个可编辑公式，低于质量目标 {min_equations}")
-    if figures < min_figures:
-        errors.append(f"预警：仅检测到 {figures} 幅图，低于质量目标 {min_figures}")
-    if tables < min_tables:
-        errors.append(f"预警：仅检测到 {tables} 个表，低于质量目标 {min_tables}")
-
-    errors.extend(_numbered_object_issues(doc, "图", figures))
-    errors.extend(_numbered_object_issues(doc, "表", tables))
-    errors.extend(_reference_issues(doc.paragraphs))
-
-    if rendered_pages is None and require_rendered_pages and target_pages is not None:
-        errors.append(
-            f"预警：未提供渲染页数，无法检查约 {target_pages} 页质量目标和 "
-            f"{official_max_pages} 页官方上限"
-        )
-    elif rendered_pages is not None:
         if target_pages is not None and rendered_pages < target_pages:
-            errors.append(
-                f"预警：渲染后共 {rendered_pages} 页，低于约 {target_pages} 页质量目标；"
-                "该目标不是官方最低页数"
-            )
+            warnings.append(f"渲染后共 {rendered_pages} 页，低于目标 {target_pages} 页")
         if official_max_pages is not None and rendered_pages > official_max_pages:
-            errors.append(
-                f"渲染后共 {rendered_pages} 页，超过当前核验的官方上限 {official_max_pages} 页"
-            )
-    return errors
+            errors.append(f"渲染后共 {rendered_pages} 页，超过上限 {official_max_pages} 页")
+    return {"metrics": metrics, "issues": errors, "warnings": warnings, "passed": not errors}
+
+
+def validate_paper_structure(doc, contest="cumcm", **checks):
+    """返回阻断错误。现有文件的指标、预警和错误可用 validate_document 获取。"""
+    return _paper_report(doc, contest, **checks)["issues"]
 
 
 def _is_within(path, parent):
@@ -506,8 +483,7 @@ def save_document(doc, project_root, filename="完整论文.docx", contest="cumc
         raise ValueError("论文输出必须位于 PROJECT_ROOT 内部")
     if _is_within(output, SKILL_ROOT):
         raise ValueError("论文输出不能位于 SKILL_ROOT 内部")
-    issues = validate_paper_structure(doc, contest)
-    errors = [issue for issue in issues if not issue.startswith("预警：")]
+    errors = validate_paper_structure(doc, contest)
     if errors:
         raise ValueError("论文结构校验失败: " + "；".join(errors))
     if output.exists() and not overwrite:
@@ -519,47 +495,31 @@ def save_document(doc, project_root, filename="完整论文.docx", contest="cumc
     return output
 
 
-def validate_document(path, *, contest="cumcm", rendered_pages=None):
-    """校验现有 DOCX，并返回可供完成门禁使用的结构化结果。"""
+def validate_document(path, *, contest="cumcm", **checks):
+    """校验现有 DOCX，返回指标、阻断错误与待核实的预警。"""
     source = Path(path).resolve()
     if not source.is_file() or source.suffix.casefold() != ".docx":
         raise FileNotFoundError(f"DOCX 论文不存在：{source}")
-    doc = Document(source)
-    issues = validate_paper_structure(
-        doc,
-        contest,
-        quality_checks=True,
-        rendered_pages=rendered_pages,
-        require_rendered_pages=True,
-    )
-    text = "\n".join(_document_texts(doc))
-    return {
-        "path": str(source),
-        "metrics": {
-            "content_units": _content_units(text),
-            "rendered_pages": rendered_pages,
-            "equations": len(doc._element.findall(f".//{qn('m:oMath')}")),
-            "figures": len(doc._element.findall(f".//{qn('a:blip')}")),
-            "tables": len(doc.tables),
-        },
-        "issues": issues,
-        "passed": not issues,
-    }
+    return {"path": str(source), **_paper_report(Document(source), contest, **checks)}
 
 
 def main():
     parser = argparse.ArgumentParser(description="生成或校验数学建模 DOCX")
     commands = parser.add_subparsers(dest="action", required=True)
-    validate = commands.add_parser("validate", help="执行 DOCX 完成门禁")
+    validate = commands.add_parser("validate", help="检查论文结构，按需指定数量和页数限制")
     validate.add_argument("path", type=Path)
     validate.add_argument("--contest", choices=sorted(CONTEST_PROFILES), default="cumcm")
-    validate.add_argument("--rendered-pages", type=int, required=True)
-    arguments = parser.parse_args()
-    result = validate_document(
-        arguments.path,
-        contest=arguments.contest,
-        rendered_pages=arguments.rendered_pages,
-    )
+    validate.add_argument("--rendered-pages", type=int, help="按页数限制的统计范围填写实际渲染页数")
+    validate.add_argument("--min-pages", type=int)
+    validate.add_argument("--max-pages", dest="official_max_pages", metavar="N", type=int)
+    validate.add_argument("--min-content-units", type=int, help="中文字符和连续拉丁字母或数字词的总数下限")
+    validate.add_argument("--min-equations", type=int)
+    validate.add_argument("--min-figures", type=int)
+    validate.add_argument("--min-tables", type=int)
+    validate.add_argument("--require-references", action="store_true", help="无数字引文时也要求参考文献章节")
+    arguments = vars(parser.parse_args())
+    arguments.pop("action")
+    result = validate_document(**arguments)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["passed"] else 1
 

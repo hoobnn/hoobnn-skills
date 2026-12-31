@@ -3,8 +3,8 @@ scipilot-figure-skill :: check_figure.py
 ========================================
 Pre-submission figure compliance audit.
 
-逐文件检查：格式（矢量 vs 位图 vs 不允许的 JPEG）、像素尺寸/DPI、
-矢量 PDF 的字体嵌入类型（必须 TrueType/Type 42），输出问题清单。
+逐文件检查格式、像素尺寸/DPI、PDF 字体嵌入。明确指定的位图尺寸与 DPI
+作为要求，其他出版建议只提示。
 非破坏性——只读、不修改原图。
 
 Usage
@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import argparse
 import glob
+import math
 import os
 import sys
+import xml.etree.ElementTree as ET
 from typing import Any
 
 JPEG_FORMATS = {"jpg", "jpeg"}
@@ -37,59 +39,54 @@ def _ext(path: str) -> str:
     return os.path.splitext(path)[1].lower().lstrip(".")
 
 
-def _check_raster(path: str, ext: str, min_dpi: int,
+def _check_raster(path: str, ext: str, min_dpi: int | None,
                   target_inches: tuple[float, float] | None) -> tuple[list, dict]:
     """位图（PNG/TIFF/JPEG）合规性检查。"""
     issues: list[tuple[str, str]] = []
     info: dict[str, Any] = {"category": "raster", "ext": ext}
 
     if ext in JPEG_FORMATS:
-        issues.append(("FAIL",
+        issues.append(("WARN",
                        "JPEG 不适合线条/文字类数据图（有损压缩）。"
                        "改用 PDF/SVG（矢量）或 PNG/TIFF（位图）。"))
 
+    required = min_dpi is not None or target_inches is not None
     try:
         from PIL import Image
     except ImportError:
-        issues.append(("INFO",
+        issues.append(("FAIL" if required else "INFO",
                        "Pillow 未安装，跳过像素/DPI 检查："
                        "pip install Pillow 后可启用。"))
         return issues, info
 
     try:
-        img = Image.open(path)
-        info["size_px"] = img.size  # (w, h)
-        dpi = img.info.get("dpi")
-        info["dpi"] = dpi
+        with Image.open(path) as img:
+            info["size_px"] = img.size
+            dpi = img.info.get("dpi")
+            info["dpi"] = dpi
+            img.verify()
     except Exception as e:
         issues.append(("FAIL", f"无法读取图像：{e}"))
         return issues, info
 
     if dpi is None:
-        issues.append(("WARN",
-                       "文件未嵌入 DPI 元数据。期刊往往按 DPI 折算最终尺寸，"
-                       "请用 fig.savefig(dpi=300) 显式指定。"))
-    else:
-        dx = dpi[0] if isinstance(dpi, tuple) else dpi
-        # PIL roundtrips DPI as float and may give 299.9994 for a value saved
-        # at 300; round before compare to absorb that.
-        dx_rounded = round(float(dx))
-        if dx_rounded < min_dpi:
-            issues.append(("FAIL",
-                           f"DPI = {dx_rounded} 低于要求的 {min_dpi}。"
-                           "重新 savefig(dpi=...) 一次。"))
-        if target_inches is not None:
-            tw, th = target_inches
-            actual_w_in = info["size_px"][0] / float(dx)
-            actual_h_in = info["size_px"][1] / float(dx)
-            tol = 0.1  # 英寸容差
-            if abs(actual_w_in - tw) > tol or abs(actual_h_in - th) > tol:
-                issues.append((
-                    "WARN",
-                    f"实际尺寸 ≈ {actual_w_in:.2f}×{actual_h_in:.2f} in，"
-                    f"目标 {tw}×{th} in。请在画图时直接设 figsize=({tw}, {th})，"
-                    "不要在 Word/LaTeX 里二次缩放。"
-                ))
+        issues.append(("FAIL" if required else "WARN", "缺少 DPI 元数据，无法验证印刷尺寸。"))
+        return issues, info
+    dx, dy = dpi if isinstance(dpi, tuple) else (dpi, dpi)
+    if not all(math.isfinite(x) and x > 0 for x in (dx, dy)):
+        issues.append(("FAIL", f"无效的 DPI 元数据：{dpi}"))
+        return issues, info
+    # PNG 的像素/米换算可能把 300 DPI 存为 299.9994。
+    actual = round(min(dx, dy))
+    if min_dpi is not None and actual < min_dpi:
+        issues.append(("FAIL", f"DPI = {actual} 低于要求的 {min_dpi}。"))
+    elif min_dpi is None and actual < 300:
+        issues.append(("WARN", f"DPI = {actual}，印刷时建议至少 300 DPI。"))
+    if target_inches is not None:
+        tw, th = target_inches
+        width, height = info["size_px"][0] / dx, info["size_px"][1] / dy
+        if abs(width - tw) > 0.1 or abs(height - th) > 0.1:
+            issues.append(("FAIL", f"实际尺寸约 {width:.2f}×{height:.2f} in，目标 {tw}×{th} in。"))
     return issues, info
 
 
@@ -109,13 +106,16 @@ def _check_pdf_fonts(path: str) -> list[tuple[str, str]]:
 
     try:
         reader = PdfReader(path)
+        pages = list(reader.pages)
+        if not pages:
+            return [("FAIL", "PDF 没有页面")]
     except Exception as e:
-        issues.append(("WARN", f"PDF 无法解析以检查字体：{e}"))
+        issues.append(("FAIL", f"PDF 无法解析以检查字体：{e}"))
         return issues
 
     bad_fonts: list[str] = []
     not_embedded: list[str] = []
-    for page in reader.pages:
+    for page in pages:
         try:
             resources = page.get("/Resources")
             if not resources:
@@ -123,8 +123,11 @@ def _check_pdf_fonts(path: str) -> list[tuple[str, str]]:
             fonts = resources.get("/Font")
             if not fonts:
                 continue
-            for fname, fobj in fonts.items():
+            for fobj in fonts.get_object().values():
                 font = fobj.get_object()
+                # Matplotlib 的 Type 0 字体把嵌入信息放在 CID 子字体。
+                if font.get("/DescendantFonts"):
+                    font = font["/DescendantFonts"][0].get_object()
                 subtype = str(font.get("/Subtype", ""))
                 base = str(font.get("/BaseFont", "?"))
                 descriptor = font.get("/FontDescriptor")
@@ -138,11 +141,11 @@ def _check_pdf_fonts(path: str) -> list[tuple[str, str]]:
                     bad_fonts.append(f"{base} ({subtype})")
                 elif not embedded and "Type1" not in subtype:
                     not_embedded.append(base)
-        except Exception:
-            continue
+        except Exception as exc:
+            issues.append(("WARN", f"未能完整检查 PDF 字体：{exc}"))
     if bad_fonts:
         issues.append((
-            "FAIL",
+            "WARN",
             f"PDF 中含 Type 3 字体: {', '.join(set(bad_fonts))[:200]}. "
             "Type 3 字体放大后会糊，多家期刊拒收。"
             "在 matplotlib 中设 rcParams['pdf.fonttype'] = 42 重出图。"
@@ -160,19 +163,21 @@ def _check_svg(path: str) -> list[tuple[str, str]]:
     """SVG 简检：警告 base64 嵌入的位图（破坏矢量优势）。"""
     issues: list[tuple[str, str]] = []
     try:
-        with open(path, encoding="utf-8", errors="ignore") as f:
-            head = f.read(50000)
-    except Exception as e:
-        issues.append(("WARN", f"SVG 读失败: {e}"))
-        return issues
-    if "data:image/png;base64" in head or "data:image/jpeg;base64" in head:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError, ValueError, LookupError) as e:
+        return [("FAIL", f"SVG 无法解析: {e}")]
+    if root.tag.rsplit("}", 1)[-1] != "svg":
+        return [("FAIL", "文件根元素不是 SVG")]
+    if not len(root):
+        return [("FAIL", "SVG 中没有图形元素")]
+    if any(v.startswith("data:image/") for el in root.iter() for v in el.attrib.values()):
         issues.append(("WARN",
                        "SVG 中包含 base64 嵌入的位图——会丢失矢量优势。"
                        "检查是否在 plot 中误用了 imshow 或图像贴图。"))
     return issues
 
 
-def check_figure(path: str, min_dpi: int = 300,
+def check_figure(path: str, min_dpi: int | None = None,
                  target_inches: tuple[float, float] | None = None
                  ) -> tuple[list[tuple[str, str]], dict]:
     """
@@ -183,8 +188,8 @@ def check_figure(path: str, min_dpi: int = 300,
     issues: list[tuple[str, str]] = []
     info: dict[str, Any] = {"path": path}
 
-    if not os.path.exists(path):
-        return [("FAIL", f"文件不存在: {path}")], info
+    if not os.path.isfile(path) or not os.path.getsize(path):
+        return [("FAIL", f"没有可检查的非空图文件: {path}")], info
 
     ext = _ext(path)
     info["ext"] = ext
@@ -201,7 +206,7 @@ def check_figure(path: str, min_dpi: int = 300,
         issues.extend(sub_issues)
         info.update(sub_info)
     else:
-        issues.append(("WARN", f"未识别的扩展名: .{ext}"))
+        issues.append(("FAIL", f"不支持的扩展名: .{ext}"))
 
     return issues, info
 
@@ -230,8 +235,8 @@ def print_report(path: str, issues: list, info: dict) -> str:
 
 def _cli() -> int:
     p = argparse.ArgumentParser(description="scipilot-figure-skill compliance checker")
-    p.add_argument("paths", nargs="+", help="图文件路径，可用 glob")
-    p.add_argument("--min-dpi", type=int, default=300)
+    p.add_argument("paths", nargs="+", help="图文件、包含图文件的目录或 glob")
+    p.add_argument("--min-dpi", type=int, help="位图最低 DPI，未指定时仅给建议")
     p.add_argument("--width-in", type=float, help="目标宽度(英寸)")
     p.add_argument("--height-in", type=float, help="目标高度(英寸)")
     p.add_argument("--strict", action="store_true",
@@ -239,13 +244,23 @@ def _cli() -> int:
     args = p.parse_args()
 
     target = None
-    if args.width_in and args.height_in:
+    if args.min_dpi is not None and args.min_dpi <= 0:
+        p.error("--min-dpi 必须为正")
+    if args.width_in is not None or args.height_in is not None:
+        if not all(v is not None and math.isfinite(v) and v > 0 for v in (args.width_in, args.height_in)):
+            p.error("请同时指定正数 --width-in 和 --height-in")
         target = (args.width_in, args.height_in)
 
     expanded: list[str] = []
     for pat in args.paths:
-        m = glob.glob(pat)
-        expanded.extend(m if m else [pat])
+        for path in glob.glob(pat) or [pat]:
+            if os.path.isdir(path):
+                images = sorted(os.path.join(path, f) for f in os.listdir(path)
+                                if _ext(f) in VECTOR_FORMATS | RASTER_OK_FORMATS | JPEG_FORMATS
+                                and not f.endswith("_grayscale.png"))
+                expanded.extend(images or [path])
+            else:
+                expanded.append(path)
 
     any_fail = False
     for path in expanded:

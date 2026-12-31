@@ -1,39 +1,23 @@
 #!/usr/bin/env python3
-"""提交回执台账与离线↔线上标定库（comp-kit / comp-submit）。
+"""提交回执与离线↔线上标定。字段见 references/receipt-schema.md。
 
-回执落成 JSONL（默认 `docs/receipts.jsonl`），一行一发；出分后回填；随时渲染标定表。
-字段与 references/receipt-schema.md 一致，另加 `offline` 块记录投递前的离线证据，
-标定库就靠它和 `score` 对照。拷贝为竞赛仓库的 `src/receipts.py`。
-
-用法：
-
-  # 投递后立刻登记（receipt.json 按 receipt-schema 填；缺硬证据会标「不可验」但仍登记）
-  uv run python src/receipts.py add receipt.json
-  # 出分后回填：用 SHA 前缀或 submitted_at 定位
-  uv run python src/receipts.py score 9f3a --score 0.89712 --verdict "不可分辨（0.6 步）"
-  # 标定库：渲染 markdown 表 + 兑现率统计（--step 单步分辨率，用于把线上 Δ 换成步数）
-  uv run python src/receipts.py calibrate --step 0.00709
-  uv run python src/receipts.py list
-
-标定库的读法（comp-experiment「离线↔线上标定」）：
-  - 「dev 域匹配 + CI 不跨零」的候选兑现率是可外推性的依据，只能单向用；
-  - 离线负向在线上通常方向一致、幅度被低估，需要标定的是正向兑现率；
-  - 兑现率持续低于一半时停止刷离线指标，切到无标签代理指标。
+python src/receipts.py add receipt.json
+python src/receipts.py score 9f3a --score 0.89712 --verdict "不可分辨（0.6 步）"
+python src/receipts.py calibrate --step 0.00709
+python src/receipts.py list
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
 DEFAULT_DB = Path("docs/receipts.jsonl")
-
-REQUIRED = ["competition", "board", "submitted_at", "artifact.path", "artifact.sha256",
-            "artifact.bytes", "quota.before", "quota.after"]
-HARD_EVIDENCE = ["remote_readback.sha256_match", "quota.before", "quota.after"]
 
 
 def get(d: dict, dotted: str):
@@ -55,23 +39,47 @@ def save(db: Path, rows: list[dict]) -> None:
     db.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 
 
+def finite_number(value) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
 def validate(r: dict) -> list[str]:
-    problems = [f"缺字段 {k}" for k in REQUIRED if get(r, k) is None]
+    """只检查证据。平台不支持回读或计次方式不同时，按官方受理凭证定制。"""
+    problems = []
+    for key in ("competition", "board", "submitted_at", "artifact.path"):
+        value = get(r, key)
+        if not isinstance(value, str) or not value.strip():
+            problems.append(f"缺少有效的 {key}")
+    sha = get(r, "artifact.sha256")
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", sha):
+        problems.append("文件 SHA-256 缺失或格式无效")
+    size = get(r, "artifact.bytes")
+    if type(size) is not int or size < 0:
+        problems.append("文件字节数缺失或无效")
     qb, qa = get(r, "quota.before"), get(r, "quota.after")
-    if qb is not None and qa is not None and qa != qb - 1:
-        problems.append(f"额度未减 1（{qb}→{qa}）：受理层证据不成立")
+    if type(qb) is not int or type(qa) is not int or qa < 0 or qa != qb - 1:
+        problems.append(f"无法确认额度减 1（{qb}→{qa}）")
     if get(r, "remote_readback.sha256_match") is not True:
-        problems.append("回读指纹未确认：传输层证据不成立")
-    if get(r, "preregistered_reading.expect") is None:
-        problems.append("缺预登记判读：出分后只能临场解释")
+        problems.append("回读指纹未确认")
+    visible = get(r, "platform_record.visible")
+    if visible is not None and visible is not True:
+        problems.append("目标榜提交记录不可见，需核实受理状态")
     return problems
+
+
+def verifiable(r: dict) -> bool:
+    # 旧版缺少额度时也可能写入 verifiable=true，读取时用现有证据复核。
+    return r.get("verifiable") is not False and not validate(r)
 
 
 def cmd_add(args) -> int:
     r = json.loads(Path(args.receipt).read_text())
+    if r.get("score") is not None and not finite_number(r["score"]):
+        print("[ERROR] 分数必须为有限数值或 null")
+        return 2
     problems = validate(r)
     r.setdefault("recorded_at", datetime.now().astimezone().isoformat(timespec="seconds"))
-    r["verifiable"] = not any("证据不成立" in p for p in problems)
+    r["verifiable"] = not problems
     rows = load(args.db)
     sha = get(r, "artifact.sha256")
     if sha and any(get(x, "artifact.sha256") == sha and x.get("board") == r.get("board") for x in rows):
@@ -80,13 +88,15 @@ def cmd_add(args) -> int:
     save(args.db, rows)
     print(f"已登记 → {args.db}（第 {len(rows)} 条）" + ("" if r["verifiable"] else "  [不可验]"))
     for p in problems:
-        print("  ⚠ " + p)
+        print(f"[WARN] {p}")
+    if not get(r, "preregistered_reading.expect"):
+        print("[WARN] 缺预登记判读，出分后谨慎归因")
     return 0
 
 
 def find(rows: list[dict], key: str) -> list[int]:
     return [i for i, r in enumerate(rows)
-            if (get(r, "artifact.sha256") or "").startswith(key) or r.get("submitted_at") == key]
+            if str(get(r, "artifact.sha256") or "").startswith(key) or r.get("submitted_at") == key]
 
 
 def cmd_score(args) -> int:
@@ -96,11 +106,14 @@ def cmd_score(args) -> int:
         print(f"定位到 {len(hits)} 条，需要唯一匹配（SHA 前缀或 submitted_at）")
         return 1
     r = rows[hits[0]]
+    anchor = get(r, "preregistered_reading.anchor")
+    if not finite_number(args.score) or (anchor is not None and not finite_number(anchor)):
+        print("[ERROR] 分数及参考得分必须为有限数值")
+        return 2
     r["score"] = args.score
     r["scored_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     if args.verdict:
         r["verdict"] = args.verdict
-    anchor = get(r, "preregistered_reading.anchor")
     if anchor is not None:
         r["online_delta"] = args.score - anchor
     save(args.db, rows)
@@ -110,15 +123,15 @@ def cmd_score(args) -> int:
 
 def cmd_list(args) -> int:
     for i, r in enumerate(load(args.db), 1):
-        sha = (get(r, "artifact.sha256") or "")[:8]
+        sha = str(get(r, "artifact.sha256") or "")[:8]
         print(f"{i:>3} {r.get('submitted_at','?')} {r.get('board','?')} {sha} "
-              f"score={r.get('score')} {'' if r.get('verifiable', True) else '[不可验]'} "
+              f"score={r.get('score')} {'' if verifiable(r) else '[不可验]'} "
               f"{(r.get('remark') or '')[:50]}")
     return 0
 
 
 def cmd_calibrate(args) -> int:
-    rows = [r for r in load(args.db) if r.get("score") is not None]
+    rows = [r for r in load(args.db) if finite_number(r.get("score")) and verifiable(r)]
     step = args.step
     lines = ["| 日期 | 榜 | 候选 | 离线 Δ | 暴露度 | CI 不跨零 | 域匹配 | 线上 Δ | 步数 | 判读 |",
              "|---|---|---|---|---|---|---|---|---|---|"]

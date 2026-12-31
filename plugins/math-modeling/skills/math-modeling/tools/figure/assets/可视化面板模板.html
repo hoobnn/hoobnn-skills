@@ -487,14 +487,6 @@
     align-items: center;
     gap: 4px;
   }
-  .status-item .dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-  }
-  .status-item .dot.pass { background: #009E73; }
-  .status-item .dot.warn { background: #E69F00; }
-  .status-item .dot.fail { background: #D55E00; }
   .diversity-tags {
     display: flex;
     gap: 4px;
@@ -675,21 +667,21 @@
         </div>
         <div class="checklist-item" data-check="2">
           <input type="checkbox" id="ck2" onchange="updateChecklistProgress()">
-          <label for="ck2">面板 b 不是重复展示面板 a 的相同数据</label>
+          <label for="ck2">各面板的证据互补</label>
         </div>
         <div class="checklist-item" data-check="3">
           <input type="checkbox" id="ck3" onchange="updateChecklistProgress()">
-          <label for="ck3">每个面板有独立的坐标轴词汇</label>
+          <label for="ck3">需要比较的坐标轴尺度一致</label>
         </div>
 
-        <div class="checklist-section">图型多样性</div>
+        <div class="checklist-section">图型与证据</div>
         <div class="checklist-item" data-check="4">
           <input type="checkbox" id="ck4" onchange="updateChecklistProgress()">
-          <label for="ck4">全文图型种类 ≥ 3 种</label>
+          <label for="ck4">图型适合数据和结论</label>
         </div>
         <div class="checklist-item" data-check="5">
           <input type="checkbox" id="ck5" onchange="updateChecklistProgress()">
-          <label for="ck5">每类图内部覆盖 ≥ 2 种视角</label>
+          <label for="ck5">样本量与统计口径可追溯</label>
         </div>
 
         <div class="checklist-section">配色与格式</div>
@@ -747,8 +739,7 @@
   <div class="status-bar">
     <div class="status-left">
       <div class="status-item">
-        <span class="dot pass"></span>
-        <span>图型种类: <strong id="diversityCount">0</strong> / ≥3</span>
+        <span>图型种类 <strong id="diversityCount">0</strong></span>
       </div>
       <div class="status-item" id="diversityDetail">
         <div class="diversity-tags" id="diversityTags">
@@ -942,12 +933,6 @@
       tag.textContent = chartLabels[type];
       tagsEl.appendChild(tag);
     });
-
-    // update diversity dot color
-    const dot = document.querySelector('.status-item .dot');
-    if (dot) {
-      dot.className = 'dot ' + (allTypes.size >= 3 ? 'pass' : 'warn');
-    }
   }
 
   // ===== Keyboard Shortcuts =====

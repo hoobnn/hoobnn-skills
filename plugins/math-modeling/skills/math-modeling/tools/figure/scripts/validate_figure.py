@@ -94,9 +94,9 @@ def check_syntax(source: str, backend: str) -> Finding:
             stack.append(char)
         elif char in pairs.values():
             if not stack or pairs[stack.pop()] != char:
-                return finding("SOURCE-SYNTAX", "FAIL", "R source has unbalanced brackets")
+                return finding("SOURCE-SYNTAX", "WARN", "Possible unbalanced R brackets; verify with Rscript")
     if stack or quote:
-        return finding("SOURCE-SYNTAX", "FAIL", "R source has unbalanced brackets or quotes")
+        return finding("SOURCE-SYNTAX", "WARN", "Possible unbalanced R brackets or quotes; verify with Rscript")
     return finding(
         "SOURCE-SYNTAX",
         "WARN",
@@ -112,7 +112,7 @@ def check_font_family(source: str, backend: str) -> Finding:
     if families:
         return finding("FONT-FAMILY", "PASS", "A publication-safe sans-serif family is configured", families)
     label = "matplotlib rcParams" if backend == "python" else "ggplot/theme or graphics device"
-    return finding("FONT-FAMILY", "FAIL", f"No explicit publication-safe font family found in {label}")
+    return finding("FONT-FAMILY", "WARN", f"Verify font choice in {label} at final size")
 
 
 def explicit_font_sizes(source: str) -> list[float]:
@@ -133,7 +133,7 @@ def check_font_sizes(source: str, _backend: str) -> Finding:
         return finding("FONT-SIZE", "WARN", "No explicit text sizes found; verify readability at final physical size")
     minimum = min(sizes)
     if minimum < 5:
-        return finding("FONT-SIZE", "FAIL", f"Explicit text size falls below the 5 pt floor: {minimum:g} pt")
+        return finding("FONT-SIZE", "WARN", f"Check readability of small text: {minimum:g} pt")
     return finding("FONT-SIZE", "PASS", f"All detected text sizes are at least 5 pt (minimum {minimum:g} pt)")
 
 
@@ -148,7 +148,7 @@ def check_colormaps(source: str, _backend: str) -> Finding:
         source,
     )
     if hits:
-        return finding("COLOR-MAP", "FAIL", "Rainbow/jet/hsv color mapping is not publication-safe", hits)
+        return finding("COLOR-MAP", "WARN", "Check perceptual uniformity of rainbow/jet/hsv colors", hits)
     return finding("COLOR-MAP", "PASS", "No rainbow/jet/hsv color mapping detected")
 
 
@@ -163,7 +163,7 @@ def check_editable_text(source: str, backend: str) -> Finding:
             missing.append("svg.fonttype='none'")
         if not has_pdf:
             missing.append("pdf.fonttype=42")
-        return finding("EDITABLE-TEXT", "FAIL", "Missing editable-text settings", missing)
+        return finding("EDITABLE-TEXT", "WARN", "If editable text is needed, check export settings", missing)
 
     has_svg = bool(re.search(r"(?:svglite::)?svglite\s*\(", source))
     has_pdf = bool(re.search(r"(?:grDevices::)?cairo_pdf\s*\(", source))
@@ -174,26 +174,23 @@ def check_editable_text(source: str, backend: str) -> Finding:
         missing.append("svglite")
     if not has_pdf:
         missing.append("cairo_pdf")
-    return finding("EDITABLE-TEXT", "FAIL", "Missing preferred editable-vector devices", missing)
+    return finding("EDITABLE-TEXT", "WARN", "If editable text is needed, check vector devices", missing)
 
 
 def check_vector_exports(source: str, _backend: str) -> Finding:
     has_svg = bool(re.search(r"\.svg\b|svglite\s*\(", source, re.IGNORECASE))
     has_pdf = bool(re.search(r"\.pdf\b|cairo_pdf\s*\(|\bpdf\s*\(", source, re.IGNORECASE))
-    if has_svg and has_pdf:
-        return finding("EXPORT-VECTOR", "PASS", "Both SVG and PDF exports are present")
-    missing = [name for name, present in (("SVG", has_svg), ("PDF", has_pdf)) if not present]
-    return finding("EXPORT-VECTOR", "FAIL", f"Missing required vector export: {', '.join(missing)}")
+    if has_svg or has_pdf:
+        return finding("EXPORT-VECTOR", "PASS", "Vector export detected")
+    return finding("EXPORT-VECTOR", "WARN", "No vector export detected; check if needed")
 
 
 def check_raster_exports(source: str, _backend: str) -> Finding:
     has_tiff = bool(re.search(r"\.tiff?\b|agg_tiff\s*\(|\btiff\s*\(", source, re.IGNORECASE))
     has_png = bool(re.search(r"\.png\b|agg_png\s*\(|\bpng\s*\(", source, re.IGNORECASE))
-    if has_tiff:
-        return finding("EXPORT-RASTER", "PASS", "TIFF raster export is present")
-    if has_png:
-        return finding("EXPORT-RASTER", "WARN", "PNG preview is present but no TIFF submission raster was found")
-    return finding("EXPORT-RASTER", "FAIL", "No TIFF or PNG raster export found")
+    if has_tiff or has_png:
+        return finding("EXPORT-RASTER", "PASS", "Raster export detected")
+    return finding("EXPORT-RASTER", "WARN", "No TIFF or PNG export detected; check if needed")
 
 
 def check_resolution(source: str, _backend: str) -> Finding:
@@ -205,10 +202,8 @@ def check_resolution(source: str, _backend: str) -> Finding:
         return finding("RASTER-DPI", "WARN", "No explicit raster DPI/resolution found")
     below_minimum = sorted({value for value in values if value < 300})
     if below_minimum:
-        return finding("RASTER-DPI", "FAIL", "Raster resolution below 300 dpi", [str(v) for v in below_minimum])
-    if max(values) < 600:
-        return finding("RASTER-DPI", "WARN", "Raster export meets the 300 dpi floor but not the 600 dpi default", [str(max(values))])
-    return finding("RASTER-DPI", "PASS", "A raster export of at least 600 dpi is configured", [str(max(values))])
+        return finding("RASTER-DPI", "WARN", "Raster resolution below 300 dpi", [str(v) for v in below_minimum])
+    return finding("RASTER-DPI", "PASS", "Detected resolutions are at least 300 dpi", [str(min(values))])
 
 
 def candidate_widths_mm(source: str, backend: str) -> list[float]:
@@ -433,10 +428,12 @@ fig.savefig("figure.png", dpi=72)
     assert not good_r_failures, good_r_failures
 
     bad = {row.check_id: row for row in validate_source(bad_python, "python")}
-    for check_id in ("FONT-FAMILY", "FONT-SIZE", "COLOR-MAP", "EDITABLE-TEXT", "EXPORT-VECTOR", "RASTER-DPI"):
-        assert bad[check_id].level == "FAIL", (check_id, bad[check_id])
-    for check_id in ("DATA-SAMPLING", "DEMO-DATA", "LOG-GUARD"):
+    for check_id in ("FONT-FAMILY", "FONT-SIZE", "COLOR-MAP", "EDITABLE-TEXT", "EXPORT-VECTOR",
+                     "RASTER-DPI", "DATA-SAMPLING", "DEMO-DATA", "LOG-GUARD"):
         assert bad[check_id].level == "WARN", (check_id, bad[check_id])
+    assert summarize(bad.values())["ready"]
+    assert not summarize(bad.values(), strict=True)["ready"]
+    assert not summarize(validate_source("x = (", "python"))["ready"]
 
 
 def build_parser() -> argparse.ArgumentParser:

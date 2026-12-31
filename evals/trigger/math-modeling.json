@@ -1,0 +1,82 @@
+[
+ {
+  "query": "国赛 B 题附件里有车辆路线，怎么把配送时间窗建模进去",
+  "should_trigger": true
+ },
+ {
+  "query": "给这道数学建模竞赛题推荐模型和验证方法，先不写代码",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我把数模题第三问的优化模型用 MATLAB 跑出来",
+  "should_trigger": true
+ },
+ {
+  "query": "解这道 MCM 题，交付英文论文和支撑材料",
+  "should_trigger": true
+ },
+ {
+  "query": "只修改数学建模论文的摘要，结果表在附件里",
+  "should_trigger": true
+ },
+ {
+  "query": "用数模题第二问已有结果画一张灵敏度分析图",
+  "should_trigger": true
+ },
+ {
+  "query": "检查一下这篇美赛论文的模型假设是否支撑结论",
+  "should_trigger": true
+ },
+ {
+  "query": "国赛论文用官方模板编译 LaTeX，检查引用和页数",
+  "should_trigger": true
+ },
+ {
+  "query": "按给定模型写 Python 求解这道数学建模题，验证可行性",
+  "should_trigger": true
+ },
+ {
+  "query": "从题目分析到论文草稿，帮我做完整个 ICM 赛题",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我搭一个 Kaggle 竞赛仓库",
+  "should_trigger": false
+ },
+ {
+  "query": "把这个普通合同 PDF 转成 Word",
+  "should_trigger": false
+ },
+ {
+  "query": "上次天池比赛线上分掉了，帮我看看离线验证是否泄漏",
+  "should_trigger": false
+ },
+ {
+  "query": "用 Blender 做一把椅子的建模",
+  "should_trigger": false
+ },
+ {
+  "query": "解释一下高中数学中的数列求和公式",
+  "should_trigger": false
+ },
+ {
+  "query": "给数据仓库的订单表做维度建模",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我用 Excel 做个本月销售额折线图",
+  "should_trigger": false
+ },
+ {
+  "query": "只把这个 README 翻译成英文",
+  "should_trigger": false
+ },
+ {
+  "query": "统计一下过去五场比赛的排名，准备一份复盘",
+  "should_trigger": false
+ },
+ {
+  "query": "修改简历的 LaTeX 页边距",
+  "should_trigger": false
+ }
+]

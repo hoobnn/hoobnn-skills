@@ -1,0 +1,82 @@
+[
+ {
+  "query": "帮我把 dev 分支回滚到 v2.3.0",
+  "should_trigger": true
+ },
+ {
+  "query": "撤销最近两次提交，保留共享分支历史",
+  "should_trigger": true
+ },
+ {
+  "query": "昨天的 reset 退多了，能不能找回之前的版本",
+  "should_trigger": true
+ },
+ {
+  "query": "先看看如果回退到 1c3caba 会撤销哪些提交",
+  "should_trigger": true
+ },
+ {
+  "query": "想把 feature 分支恢复到昨天收工时的状态",
+  "should_trigger": true
+ },
+ {
+  "query": "先预览回滚到上个 tag 对当前分支有什么影响",
+  "should_trigger": true
+ },
+ {
+  "query": "撤掉这个 merge 之后的所有提交，包含 merge 本身",
+  "should_trigger": true
+ },
+ {
+  "query": "不改写主分支历史，让内容恢复成 v1.1 的样子",
+  "should_trigger": true
+ },
+ {
+  "query": "把已经推上去的那个错误提交 revert 掉",
+  "should_trigger": true
+ },
+ {
+  "query": "我刚才 reset --hard 到了错误的提交，帮我恢复分支指向",
+  "should_trigger": true
+ },
+ {
+  "query": "只撤销 README 的未提交改动",
+  "should_trigger": false
+ },
+ {
+  "query": "取消暂存，保留我已经编辑的内容",
+  "should_trigger": false
+ },
+ {
+  "query": "把上次提交的标题换成英文",
+  "should_trigger": false
+ },
+ {
+  "query": "创建一个 worktree 检查旧版能不能构建",
+  "should_trigger": false
+ },
+ {
+  "query": "线上服务回滚到上一个镜像，不改代码",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我从 stash 里恢复修改",
+  "should_trigger": false
+ },
+ {
+  "query": "查看 v1.0 和 v2.0 有哪些变化",
+  "should_trigger": false
+ },
+ {
+  "query": "把数据库 migration 退回上一个版本",
+  "should_trigger": false
+ },
+ {
+  "query": "给当前提交打一个 tag",
+  "should_trigger": false
+ },
+ {
+  "query": "合并前两个 commit 并保留修改",
+  "should_trigger": false
+ }
+]

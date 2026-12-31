@@ -1,0 +1,82 @@
+[
+ {
+  "query": "只提交暂存区里的修复，其他改动留着",
+  "should_trigger": true
+ },
+ {
+  "query": "照这个项目的风格写条 commit message，不用真的提交",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我看下这次 diff 应不应该拆成几次提交",
+  "should_trigger": true
+ },
+ {
+  "query": "按 Conventional Commits 给这次接口变更拟个标题和正文",
+  "should_trigger": true
+ },
+ {
+  "query": "把暂存区里的漏改补到上一条提交里，原来的 message 保留",
+  "should_trigger": true
+ },
+ {
+  "query": "在这个 worktree 里提交登录修复，scope 用 auth",
+  "should_trigger": true
+ },
+ {
+  "query": "把本地更改全部加进去做一次 commit，加上 signoff",
+  "should_trigger": true
+ },
+ {
+  "query": "看下上次提交的标题，帮我去掉 emoji 再 amend",
+  "should_trigger": true
+ },
+ {
+  "query": "给当前改动拟两条不带 emoji 的提交信息",
+  "should_trigger": true
+ },
+ {
+  "query": "提交本次文档更新，不要推远程",
+  "should_trigger": true
+ },
+ {
+  "query": "给整个仓库装个 commit-msg 校验钩子",
+  "should_trigger": false
+ },
+ {
+  "query": "commitlint 在 monorepo 应该怎么配置",
+  "should_trigger": false
+ },
+ {
+  "query": "把某个分支强制退到前一个版本",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我检查这份比赛提交文件是否符合样例",
+  "should_trigger": false
+ },
+ {
+  "query": "开一个新 worktree 放实验改动",
+  "should_trigger": false
+ },
+ {
+  "query": "只给这次改动做 code review",
+  "should_trigger": false
+ },
+ {
+  "query": "根据 git log 总结一下版本更新内容",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我把已经 commit 的代码 push 上去",
+  "should_trigger": false
+ },
+ {
+  "query": "为这个 PR 写一份描述",
+  "should_trigger": false
+ },
+ {
+  "query": "解释一下 cherry-pick 和 merge 有什么区别",
+  "should_trigger": false
+ }
+]

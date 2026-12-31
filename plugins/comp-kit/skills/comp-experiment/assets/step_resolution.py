@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """单步分辨率标定（comp-kit / comp-experiment）。
 
-回答「翻动 1 个预测单元，线上指标变多少」。小于它的线上差异是噪声不是证据。
-拷贝为竞赛仓库的 `src/step_resolution.py`，结果写进入口文件「基线参考指标」节，
-并作为 gate_candidate.py 的 STEP_RESOLUTION 常数。
+测量单个预测变化对指标的影响。分辨率不直接反映统计显著性。
 
 两种模式：
 
@@ -22,7 +20,7 @@
   uv run python src/step_resolution.py empirical --pred dev_pred.csv --metric mymetrics:score \
       --perturb mymetrics:flip_one_instance --trials 200
 
-输出的 step 与三档判据（< 1 步不可分辨 / 1~3 步弱信号 / > 3 步真实差异）即为线上判读依据。
+若赛题有明确倍数要求，可在子命令前加 --gain-steps N，输出对应的 gate_min_gain。
 """
 
 from __future__ import annotations
@@ -30,6 +28,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -67,16 +66,6 @@ def load_callable(spec: str):
     return getattr(importlib.import_module(mod), fn)
 
 
-def bands(step: float) -> dict:
-    return {
-        "step": step,
-        "noise": f"|Δ| < {step:.6g}（不可分辨，不写证伪）",
-        "weak": f"{step:.6g} ≤ |Δ| < {3 * step:.6g}（弱信号）",
-        "real": f"|Δ| ≥ {3 * step:.6g}（真实差异）",
-        "gate_min_gain": 3 * step,
-    }
-
-
 # ----------------------------------------------------------------------
 # analytic
 # ----------------------------------------------------------------------
@@ -84,36 +73,50 @@ def bands(step: float) -> dict:
 
 def analytic(args) -> dict:
     if args.metric == "accuracy":
+        if args.n is None or args.n < 1:
+            raise SystemExit("accuracy 需要正整数 --n")
         step = 1.0 / args.n
-        return {"mode": "analytic/accuracy", "n": args.n, **bands(step)}
+        return {"mode": "analytic/accuracy", "n": args.n, "step": step}
 
     if args.metric == "f1":
         tp, fp, fn = args.tp, args.fp, args.fn
+        if any(n is None or n < 0 for n in (tp, fp, fn)) or tp + fp + fn == 0:
+            raise SystemExit("f1 需要非负整数 --tp、--fp、--fn，且至少一项为正")
         base = 2 * tp / (2 * tp + fp + fn)
-        moves = {
-            "FN→TP": 2 * (tp + 1) / (2 * (tp + 1) + fp + fn - 1) - base,
-            "TP→FN": 2 * (tp - 1) / (2 * (tp - 1) + fp + fn + 1) - base,
-            "+FP": 2 * tp / (2 * tp + fp + 1 + fn) - base,
-            "−FP": 2 * tp / (2 * tp + fp - 1 + fn) - base,
-        }
+        moves = {"+FP": 2 * tp / (2 * tp + fp + 1 + fn) - base}
+        if fn:
+            moves["FN→TP"] = 2 * (tp + 1) / (2 * tp + fp + fn + 1) - base
+        if tp:
+            moves["TP→FN"] = 2 * (tp - 1) / (2 * tp + fp + fn - 1) - base
+        if fp and 2 * tp + fp + fn > 1:
+            moves["−FP"] = 2 * tp / (2 * tp + fp - 1 + fn) - base
         step = max(abs(v) for v in moves.values())
         return {"mode": "analytic/f1", "base_f1": base, "moves": moves,
-                "note": "端点（TP/FP/FN 读数）不同时 step 会漂 ±7% 左右，取最大者", **bands(step)}
+                "note": "取所列改动中最大的绝对分差", "step": step}
 
     if args.metric == "macro-f1":
-        support = {k: int(v) for k, v in (kv.split(":") for kv in args.support.split(","))}
+        try:
+            support = {k: int(v) for k, v in (kv.split(":") for kv in (args.support or "").split(","))}
+        except ValueError:
+            raise SystemExit("macro-f1 需要 --support 类别:数量,类别:数量") from None
         f = args.assumed_f1
+        if not 0 <= f <= 1 or min(support.values()) < 1:
+            raise SystemExit("类别样本数应为正整数，--assumed-f1 应在 [0, 1] 内")
         per_class = {}
         for c, n in support.items():
-            e = n * (1 - f)                       # 假设 fp = fn = e，使该类 F1 = f
-            tp = n - e
-            f1_after = 2 * (tp + 1) / (2 * (tp + 1) + (e - 1) + e)
-            per_class[c] = {"support": n, "flip_one": (f1_after - f) / len(support)}
+            tp = n * f
+            e = n - tp                            # 假设 fp = fn = e，使该类 F1 = f
+            # 固定 FP，优先模拟 FN→TP。剩余 FN 不足一例时反向估计；
+            # 若只有一例且 TP、FN 都是分数，比较 TP=0 和 TP=1。
+            lo = tp if e >= 1 else max(0.0, tp - 1)
+            hi = lo + 1
+            difference = 2 * hi / (n + hi + e) - 2 * lo / (n + lo + e)
+            per_class[c] = {"support": n, "flip_one": difference / len(support)}
         step_max = max(v["flip_one"] for v in per_class.values())
         step_min = min(v["flip_one"] for v in per_class.values())
         return {"mode": "analytic/macro-f1", "assumed_per_class_f1": f, "per_class": per_class,
-                "note": "估计值：稀有类最贵，门禁按最贵的类设；要精确值用 empirical 模式",
-                "step_range": [step_min, step_max], **bands(step_max)}
+                "note": "初始假设 FP=FN。固定 FP，估算 TP 增减一例的绝对分差，未计入其他类的联动",
+                "step_range": [step_min, step_max], "step": step_max}
 
     raise SystemExit(f"analytic 不支持 {args.metric}")
 
@@ -141,12 +144,18 @@ def empirical(args) -> dict:
     import pandas as pd
 
     df = pd.read_csv(args.pred)
+    columns = [args.true_col, args.pred_col]
+    if args.trials < 1 or set(columns) - set(df.columns) or df.empty or df[columns].isna().any().any():
+        raise SystemExit("empirical 需要正整数 --trials 和非空的真值、预测列")
     metric = load_callable(args.metric)
     perturb = load_callable(args.perturb) if args.perturb else None
     rng = np.random.default_rng(args.seed)
 
     def score(d):
-        return metric(d[args.true_col].to_numpy(), d[args.pred_col].to_numpy())
+        value = float(metric(d[args.true_col].to_numpy(), d[args.pred_col].to_numpy()))
+        if not math.isfinite(value):
+            raise SystemExit("指标含非有限值，请核对评分函数")
+        return value
 
     base = score(df)
     deltas = []
@@ -159,8 +168,8 @@ def empirical(args) -> dict:
         "mode": "empirical", "n_rows": len(df), "base_metric": base, "trials": args.trials,
         "abs_delta": {"median": step, "p95": float(np.percentile(deltas, 95)),
                       "max": float(deltas.max())},
-        "note": "step 取中位数；稀有类实例翻动落在 p95 附近，涉及稀有类时按 p95 设门",
-        **bands(step),
+        "note": "step 取当前扰动样本绝对分差的中位数",
+        "step": step,
     }
 
 
@@ -183,8 +192,15 @@ def main() -> int:
     e.add_argument("--trials", type=int, default=200); e.add_argument("--seed", type=int, default=0)
 
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--gain-steps", type=float, help="按赛题指定增益要求的步数")
     args = ap.parse_args()
     res = analytic(args) if args.mode == "analytic" else empirical(args)
+    # 保留原有 JSON 字段，不按固定倍数推断差异是否真实。
+    res.update(noise=None, weak=None, real=None, gate_min_gain=None)
+    if args.gain_steps is not None:
+        if not math.isfinite(args.gain_steps) or args.gain_steps <= 0 or res["step"] <= 0:
+            ap.error("设定增益阈值需要正数 --gain-steps 和非零单步分辨率")
+        res["gate_min_gain"] = args.gain_steps * res["step"]
     print(json.dumps(res, ensure_ascii=False, indent=2))
     if args.out:
         args.out.write_text(json.dumps(res, ensure_ascii=False, indent=2))

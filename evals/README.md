@@ -1,9 +1,31 @@
-# 触发评估（trigger evals）
+# Skill 验证
 
-给六个 skill 各配了 20 条查询（10 应触发 + 10 不应触发的近邻负例），用 `claude -p`
-实测 description 的触发准确率。改过 description 或触发短语后，跑一遍再合入。
+## 行为回归
 
-## 跑法
+仓库根目录执行。使用已有 Git、Bash、Node 和仓库的开发依赖。Python 依赖通过 uv 临时提供。
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 uv run --no-project --python 3.13 --with numpy --with pandas --with python-docx --with pillow python -m unittest discover -s evals/behavior -v
+```
+
+用 `-p 'test_git_*.py'` 等参数选组。运行前确认项目依赖可用，并留意输出中的 `skipped`。用例在临时目录检查实际 Git 状态、钩子、实验数据、候选与回执、文档及图形。LaTeX 发布测试使用模拟编译器，真实交付还需本机引擎和导出件检查。
+
+涉及任务范围时，再用独立上下文试做。例如只对部分暂存的改动拟写标题、只根据赛题说明建仓、只交付一张图。检查实际改动和产物，留意是否多做了提交、训练或额外文件。
+
+## 多个 Skill 同时可见时的路由
+
+`trigger/` 为 10 个 Skill 各提供 10 条正例和 10 条近邻负例。以下命令从工作区读取名称和描述，打乱查询并隐去标签。脚本本身不调用模型。
+
+```bash
+cd evals/runner
+python3 -B -m scripts.routes > /tmp/skill-queries.txt
+# 让独立评估者只看上面的文件，按首行说明将结果写入 /tmp/skill-routes.txt
+python3 -B -m scripts.routes /tmp/skill-routes.txt
+```
+
+正例要求选中目标，负例只排除该目标，不能据此推断其他选择都正确。缺少预测、ID 重复或未知名称会报错。这项测试衡量描述的可区分性。要测客户端是否真的调用 Skill，使用下面的单项测试。
+
+## Claude Code 单项触发测试
 
 ```bash
 cd evals/runner
@@ -13,36 +35,12 @@ env -u CLAUDECODE python3 -m scripts.run_eval \
   --runs-per-query 3 --num-workers 4 --timeout 150 --verbose
 ```
 
-判读：`Results: N/20 passed`；应触发用例 `triggers/runs ≥ 2/3` 才算命中。整轮约 60 次
-`claude -p` 调用，注意账号用量限额——限额撞上后超时会全部静默判「未触发」，表现为
-应触发用例整片 0/3，先跑一条手动 `claude -p` 确认 API 正常再下结论。
+每个 Skill 约调用 60 次 `claude -p`。上例使用三次投票，应触发用例至少命中两次。确认账号和配额可用，限流、调用异常或超时可能被计为未触发，出现这些情况时该轮结果不可信。
 
-## 本目录的 runner 相对 skill-creator 原版修了三个 bug
+每次运行使用独立的 `runs/<uuid>/`，仅生成待测命令，并在结束后清理。请在没有同名已安装 Skill 的隔离环境执行，避免测到安装版。Runner 等待最多四轮，允许模型先思考或查看项目。单项测试无法衡量多个 Skill 的竞争。
 
-原版 `run_eval.py`（skill-creator 插件 ea0a38e1d671）在当前模型下会把真触发判成未触发：
+## 兼容性
 
-1. **thinking 块误判**：兜底分支收到第一个 `assistant` 事件就 `return triggered`，
-   但带 thinking 的模型第一个 assistant 事件只含 thinking 块，真正的 `Skill` 调用
-   在后面。改为只有出现 tool_use 才返回。
-2. **并行 worker 共享命令目录**：临时命令都写在同一 `.claude/commands/`，6 路并行时
-   `claude -p` 会调用到别的 worker 的同义命令，原 worker 判未触发。改为每个运行
-   独占 `runs/<uuid>/` 项目目录，结束即删。
-3. **先探查后触发被判死**：模型先 `ls` 仓库再调 skill 是正常行为，原版把「第一个
-   工具不是 Skill」直接判失败。改为放宽到 4 轮内（`--max-turns 4`）调用即算触发。
-
-另两条运行要求：评估目录必须**不含任何真实项目文件**（空目录即可，命令文件由脚本
-创建），并临时移走 `~/.claude/skills/<skill>` 这个已安装的同名软链再测，否则测的是装好的版本而非工作区的
-description。
-
-## 2026-09-17 基线
-
-装置修复后六个 skill 全部 20/20。评估发现并已修掉的两个真实缺口：
-
-- gitmoji-commitlint-setup：排障类（「husky 装了钩子没生效」）与放置类（「monorepo
-  里配置放哪」）触发偏弱，description 已补触发短语并复测 3/3。
-- comp-submit：多赛题额度分配问题会误吸引单赛题的 comp-submit，description 已加
-  「只管单赛题」边界，复测从 3/3 降到 1/3。
-
-隔离评估的已知局限：一次只挂一个 skill，测不出多 skill 同时可见时的路由竞争；
-跨 skill 边界（如 comp-submit vs comp-campaign）要靠 description 里的显式让渡，
-并靠负例用例兜底。
+- 三个 Git 命令保留 Claude Code 的 `argument-hint`。Codex 的 `quick_validate.py` 目前不接受该扩展字段。可在临时副本中只移除此字段再校验通用格式。
+- 竞赛校验器需要配置实际 `MANIFEST`。候选准入需要实际提交包和已配置的指标，空回归不再通过。实验脚本的 `noise`、`weak`、`real`、`gate_min_gain` 和 `noise_band` 不再预设判断值，接入旧项目时注意处理 `null`。显式阈值见[实验说明](../plugins/comp-kit/skills/comp-experiment/references/resolution-and-exposure.md)。
+- 数学建模的篇幅、图表数量与分辨率按实际要求传参。工具用退出码或 `issues` 表示错误，普通建议和实测指标单列。绘图 CLI 用 `--strict` 将错误反映到退出码，LaTeX 构建可用 `--strict-warnings` 将普通预警也作为错误。

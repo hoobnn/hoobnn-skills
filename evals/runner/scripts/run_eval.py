@@ -76,7 +76,7 @@ def run_single_query(
             "--verbose",
             "--include-partial-messages",
             "--max-turns", "4",
-            "--settings", '{"enabledPlugins":{"comp-kit@hoobnn-skills":false,"git-kit@hoobnn-skills":false}}',
+            "--settings", '{"enabledPlugins":{"comp-kit@hoobnn-skills":false,"git-kit@hoobnn-skills":false,"math-modeling@hoobnn-skills":false}}',
         ]
         if model:
             cmd.extend(["--model", model])

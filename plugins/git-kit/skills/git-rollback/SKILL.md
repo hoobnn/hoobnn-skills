@@ -1,52 +1,23 @@
 ---
 name: git-rollback
-description: 把 Git 分支回滚到历史版本：先备份、预览，再按需 reset（改写历史）或 revert（保留历史）。当用户说「回滚到某个版本 / tag」「撤销最近几次提交」「代码改坏了退回去」「把这个分支恢复到昨天的状态」「reset 错了找回来」时使用。只撤销工作区未提交改动用 git restore，不用本 skill。
-allowed-tools: Read(**), Bash(git fetch:*), Bash(git status:*), Bash(git branch -a:*), Bash(git tag --merged:*), Bash(git log:*), Bash(git reflog:*), Bash(git rev-list:*), Bash(git diff --stat:*)
+description: 预览或执行 Git 分支回滚到 commit、tag 或历史状态，包括撤销最近提交、找回 reset 前的版本。仅丢弃未提交改动用 git restore。
+allowed-tools: Read(**), Bash(git status:*), Bash(git branch -a:*), Bash(git tag --merged:*), Bash(git log:*), Bash(git reflog:*), Bash(git rev-list:*), Bash(git diff --stat:*)
 argument-hint: '[--branch <branch>] [--target <rev>] [--mode reset|revert] [--depth <n>] [--dry-run] [--yes]'
-# examples:
-#   - /git-rollback                # 全交互模式，dry-run
-#   - /git-rollback --branch dev   # 直接选 dev，其他交互
-#   - /git-rollback --branch dev --target v1.2.0 --mode reset --yes
 ---
 
 # Git Rollback
 
-把指定分支回滚到旧版本。默认只读预览（`--dry-run`），真正执行需 `--yes` 或交互确认。
+## 只读预览（默认）
 
-## Options
+用本地引用确定 `--branch` 和 `--target`，必要时列最近 `--depth` 条提交（默认 20）。按时间恢复或找回误 reset 时查分支 reflog。
+仅有远程跟踪引用时直接预览该引用，预览期间不 fetch、不切分支、不创建备份。
 
-| 选项 | 说明 |
-|---|---|
-| `--branch <branch>` | 要回滚的分支；缺省交互选择 |
-| `--target <rev>` | 目标版本（commit / tag / reflog 引用）；缺省从最近 `--depth` 条记录里选 |
-| `--mode reset\|revert` | `reset` 改写历史；`revert` 生成反向提交保留历史。缺省询问 |
-| `--depth <n>` | 交互列出最近 n 个版本，默认 20 |
-| `--dry-run` | 默认开启，只打印将执行的命令 |
-| `--yes` | 跳过确认直接执行 |
+运行 `bash "<skill目录>/scripts/preview.sh" "<分支引用>" "<目标版本>"`，说明将撤销的提交、差异及拟执行的命令。
+共享历史优先 `revert`，`reset` 会改写历史。显式 `--dry-run` 到此结束。
 
-## 流程
+## 执行
 
-1. `git fetch --all --prune`；`git status --porcelain` 检查工作区。有未提交改动时停下，让用户选
-   stash / 提交 / 放弃，**不要直接 reset --hard**——它会无提示抹掉这些改动，reflog 也救不回来。
-2. 选分支（`git branch -a`）。只有远程分支时先 `git switch <branch>` 建本地跟踪分支。
-3. 选目标：`git log --oneline -n <depth>` + `git tag --merged` + `git reflog -n <depth>`。
-   用户描述「昨天的状态」「reset 之前」时优先查 reflog（`git reflog --date=iso`），它记录的是分支实际指向过的位置。
-4. 预览：`git log --oneline <target>..<branch>` 列出将被撤销的提交，`git diff --stat <target> <branch>` 给改动规模。
-   默认 dry-run 到此结束，打印将执行的命令。
-5. 选模式。分支已推送且别人可能拉过时推荐 `revert`；纯本地或个人分支可用 `reset`。最终确认（除非 `--yes`）。
-6. 执行前**自动**建备份：`git branch backup/<branch>-<YYYYMMDD-HHMMSS> <branch>`，并在结果里报告备份名。
-7. 执行：
-   - `reset`：`git switch <branch> && git reset --hard <target>`
-   - `revert`：`git switch <branch> && git revert --no-edit <target>..HEAD`。
-     范围里有 merge 提交时（`git rev-list --merges <target>..HEAD` 非空）直接 revert 会失败，
-     改用一次性反向提交：`git read-tree -u --reset <target> && git commit -m "revert: 回滚到 <target>"`
-     （工作树整体恢复成 `<target>`，历史保留，一个提交即可撤销）。
-     冲突时停下报告，不要自动解决。
-8. 提示推送方式：reset 后用 `git push --force-with-lease`，revert 后普通 `git push`。
-
-## 安全护栏
-
-- 撤销回滚：`git reset --hard backup/<...>`（或 reflog 里的 `<branch>@{1}`）。确认无误后可删备份分支。
-- `main` / `master` / `production` 等受保护分支走 `reset` 时要求额外确认，因为会改写共享历史并影响协作者。
-- 不提供 `--force` 推送；需要强推由用户手动输入 `git push --force-with-lease`。
-- 带 LFS / 子模块的仓库回滚前确认两者状态一致；启用 CI 强制校验的仓库回滚可能自动触发流水线，先确认不会误部署旧版本。
+- 仅在用户确认分支、目标和模式或指定 `--yes` 后执行。main、master、production 等受保护分支的 reset 需额外确认。
+- 核实工作区干净、没有进行中的 Git 操作，必要时检查 LFS 和子模块。未提交改动先由用户决定如何保留。切到目标分支，复核分支和目标仍为预览的提交，创建 `backup/<branch>-<YYYYMMDD-HHMMSS>` 指向原分支头。失败即停。
+- 用预览确定的目标 SHA 执行 `git reset --hard <sha>` 或 `git revert --no-edit <sha>..HEAD`。后者适用于线性祖先范围。含合并或目标不在祖先链上时，需整体恢复到目标树可用 `git read-tree -u -m HEAD <sha>` 后创建一次反向提交。遇到冲突停下报告。
+- 核对 HEAD 文件树与目标一致，报告备份和结果。不自动推送，改写远端历史时由用户决定是否使用 `--force-with-lease`。

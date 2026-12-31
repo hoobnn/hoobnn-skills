@@ -13,8 +13,7 @@
   uv run python src/paired_bootstrap.py --file dev_preds.csv --group-col g --true-col y \
       --a-col a --b-col b --metric official_metric:score
 
-判读：CI 不跨零且 dev 域匹配 ⇒ 可外推（只能单向用：没有它不等于该弃）；
-组数 < 10 时 CI 只作描述，同时看逐组 Δ 的符号分布；增益只来自单组 / 单折是假信号。
+区间描述当前样本的不确定性。外推到线上时还要考虑来源分布、独立组数与逐组差异。
 """
 
 from __future__ import annotations
@@ -81,15 +80,22 @@ def main() -> int:
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
-    df = pd.read_csv(args.file)
+    if args.n_boot < 1:
+        ap.error("--n-boot 应为正整数")
+    df = pd.read_csv(args.file, dtype={args.group_col: str})
+    columns = [args.group_col, args.true_col, args.a_col, args.b_col]
+    if set(columns) - set(df.columns) or df.empty or df[columns].isna().any().any():
+        ap.error("需要非空的来源组、真值和两组对齐预测")
     metric = load_metric(args.metric)
     sign = -1.0 if (args.lower_is_better or args.metric in LOWER_IS_BETTER) else 1.0
     y, a, b = (df[c].to_numpy() for c in (args.true_col, args.a_col, args.b_col))
     groups = df[args.group_col].to_numpy()
     uniq, inv = np.unique(groups, return_inverse=True)
+    if len(uniq) < 2:
+        ap.error("按组重采样至少需要两个独立组")
     idx_by_group = [np.flatnonzero(inv == g) for g in range(len(uniq))]
 
-    m_a, m_b = metric(y, a), metric(y, b)
+    m_a, m_b = float(metric(y, a)), float(metric(y, b))
     delta = sign * (m_b - m_a)
 
     rng = np.random.default_rng(args.seed)
@@ -98,11 +104,15 @@ def main() -> int:
         pick = rng.integers(len(uniq), size=len(uniq))
         idx = np.concatenate([idx_by_group[g] for g in pick])
         boot[i] = sign * (metric(y[idx], b[idx]) - metric(y[idx], a[idx]))
+    if not np.isfinite(delta) or not np.isfinite(boot).all():
+        ap.error("原始或重采样指标含非有限值，请核对评分函数")
     lo, hi = float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
 
     per_group = []
     for g, idx in zip(uniq, idx_by_group):
         d = sign * (metric(y[idx], b[idx]) - metric(y[idx], a[idx]))
+        if not np.isfinite(d):
+            ap.error(f"组 {g} 的指标含非有限值，请核对评分函数")
         per_group.append({"group": str(g), "n": int(len(idx)), "delta": float(d)})
     per_group.sort(key=lambda r: r["delta"])
     pos = sum(r["delta"] > 0 for r in per_group); neg = sum(r["delta"] < 0 for r in per_group)
@@ -114,10 +124,9 @@ def main() -> int:
         "groups_positive": pos, "groups_negative": neg, "per_group": per_group,
     }
     if len(uniq) < 10:
-        res["warning"] = "组数 < 10，CI 只作描述；判定看逐组 Δ 的符号分布"
-    top = max(per_group, key=lambda r: r["delta"])["delta"] if per_group else 0.0
-    if delta > 0 and top > 0 and top >= 0.8 * delta * len(uniq):
-        res["warning_single_group"] = "增益几乎全部来自单个组，按假信号处理"
+        res["warning"] = "来源组较少，区间可能不稳定，可结合逐组 Δ 判断"
+    if delta > 0 and pos == 1:
+        res["warning_single_group"] = "仅一组 Δ 为正，可检查结果对该组的敏感性"
 
     print(f"{args.metric}: A={m_a:.6f} B={m_b:.6f} Δ={delta:+.6f}  95% CI [{lo:+.6f}, {hi:+.6f}]"
           f"  {'跨零' if res['crosses_zero'] else '不跨零'}")

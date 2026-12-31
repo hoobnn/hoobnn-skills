@@ -146,7 +146,11 @@ def audit_layout(fig, clip_tol_px: float = 2.0, overlap_tol_px: float = 1.0
     issues: list[tuple[str, str]] = []
 
     # ---- 1. 缺字（同时触发一次渲染，让 renderer 就绪）----
-    glyph_msgs = _draw_and_collect_glyph_warnings(fig)
+    messages = _draw_and_collect_glyph_warnings(fig)
+    glyph_msgs = [msg for msg in messages if "missing from" in msg]
+    fallback = [msg for msg in messages if "missing from" not in msg]
+    if fallback:
+        issues.append(("WARN", f"请核对字体替换结果：{fallback[0][:240]}"))
     if glyph_msgs:
         sample = " | ".join(glyph_msgs[:3])
         issues.append((

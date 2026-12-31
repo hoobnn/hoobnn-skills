@@ -1,67 +1,44 @@
-# 守夜与远程训练模式
+# 远程训练守夜与恢复
 
-## 1. 判活看产物，不看进程
+## 判断进度
 
-```bash
-# 错：进程存在 ≠ 任务在推进（KeepAlive 每 30 s 崩一次也「有 PID」）
-launchctl list | grep <label>
-# 对：产物计数随时间增长才是健康
-ls <out>/pred | wc -l; find <out> -newermt '-10 minutes' | wc -l
-```
+进程存在只表示某个时刻在运行。自动重启可能反复拉起失败任务。比较两次巡检的步数、日志或预期产物增量，按正常产出间隔设置告警。退出后再核对退出码、目标产物和日志。
 
-启动即打印「预期产物数」，巡检比较增量；连续 N 轮无增量即报警。
-
-## 2. 三态 ssh 检测
+下面用远端 `pgrep` 区分任务仍在、未找到和检查失败。将 `HOST` 和匹配式换成实际主机与唯一任务标识。方括号可避免匹配查询命令本身。
 
 ```sh
-# 错：ssh 连接失败也返回非零，被判成「进程已消失」
-until ! ssh HOST "pgrep -f PAT"; do sleep 60; done
-# 对：远端输出可解析计数；连接失败时 $out 为空，与「计数为 0」区分得开
-until out=$(ssh -o ConnectTimeout=8 HOST "pgrep -f '[p]attern' | wc -l" 2>/dev/null) \
-      && [ -n "$out" ] && [ "$out" -eq 0 ]; do
-  sleep 180
-done
-echo "确认：连接正常且进程已退出"
+if state=$(ssh -o BatchMode=yes -o ConnectTimeout=8 HOST '
+  if pgrep -f "[t]rain[.]py --run-id run42([[:space:]]|$)" >/dev/null; then
+    echo running
+  elif [ "$?" -eq 1 ]; then
+    echo absent
+  else
+    exit 2
+  fi
+'); then
+  case "$state" in
+    running|absent) echo "$state" ;;
+    *) echo unknown ;;
+  esac
+else
+  echo unknown
+fi
 ```
 
-`pgrep -f` / `pkill -f` 的模式会匹配执行 shell 自身，用 `[p]attern` 字符类。
-任何跨网络的条件检测，故障态与目标态不能共用同一个信号。
+连接失败或输出异常时保持未知，避免误启第二份任务。
 
-## 3. launchd / cron 的最小 PATH
+## 后台环境
 
-launchd 给的 PATH 不含 `/opt/homebrew/bin`，交互式 shell 里 `which uv` 正常，人工复核看不出来。
-修在 watcher 脚本而不是 plist（reload 也不丢）：
+`launchd` 或 cron 的 PATH 可能缺少交互式 shell 中的工具。下面是 macOS 上使用 uv 的启动检查示例。
 
-```bash
-set -uo pipefail
-export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$HOME/.local/bin:$PATH"
-command -v uv >/dev/null || { echo "uv not found" >&2; exit 1; }   # 缺依赖一次性炸响
+```sh
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+command -v uv >/dev/null || { echo "uv not found" >&2; exit 1; }
 ```
 
-修复后 `launchctl kickstart -k gui/$(id -u)/<label>`。
-下载解压类 watcher 用**内容指纹幂等**（同 SHA 不重解），加磁盘闸门（如剩余 < 20 G 停），
-不要按时间戳命名解压目录（重试 482 次吃掉 105 G）。
+日志为空时检查工作目录、启动命令的退出码和依赖。下载任务按内容指纹去重，重试前检查可用磁盘。
 
-## 4. 长训练可 resume
+## 中断与恢复
 
-- `save-every ≤ 2` epoch，`last.pt` 含 optimizer / epoch / scaler；启动即把 PID、日志、断点路径写进 experiment-log。
-- 虚拟机（WSL）会在宿主不重启时被干净关闭（systemd shutdown.target），不是 OOM；
-  重启后先查异常进程（挖矿自启），再恢复训练，总控重新数并发。
-- 崩溃或被内存守卫停掉的 run **不 resume**：删干净、日志改名 `.aborted.log`、从零重启，
-  首轮指标与原运行逐位相同才算「重启干净」。例外：同一 run 自身的断点续训（代码未变）。
-- 守望进程用带 `ServerAliveInterval` 的 ssh，rc=255 后重连；一次 255 不等于训练死亡，先看 `uptime`。
-- 在 ssh 非交互会话里调宿主命令（powershell）需借活跃进程的 interop 句柄。
-
-## 5. 后台训练的静默失败
-
-- MPS + DataLoader `num_workers>0` 在 nohup 后台下静默退出（空日志、无产物、无报错）→ `--workers 0`。
-- `cmd && nohup … &` 链启动前先确认 lint / 语法 RC=0，否则链在第一步就断。
-- 训练在跑时不编辑其 import 的源文件。
-- 「余量门控启动器」：连续 N 次采样显存 / 内存都高于安全阈值才启动，宁可等。
-
-## 6. 内存守卫（阈值配执行路径）
-
-```
-available < 阈值 → 按预设顺序停臂（先停最年轻 / 最不重要的）→ TERM → 20 s → KILL
-→ rm -rf 半截 run，日志改名 .aborted.log → 上报总控
-```
+- 机器重启或 WSL 关闭后，先确认现有任务、自动恢复策略和机器余量，再协调启动顺序。内存紧张时优先延后新任务，避免干扰其他人的训练。
+- 按可接受的计算损失安排保存频率，记录运行标识、日志与断点路径。续训前检查代码、输入、参数与断点是否匹配，确认所需的优化器、训练轮次、随机状态等可恢复。保留异常现场，必要时用新目录重跑。

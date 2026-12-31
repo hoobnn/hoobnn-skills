@@ -16,7 +16,7 @@ Claude Code、Codex 通用的 Agent Skills，涵盖 Git 工作流、数据竞赛
 
 - Git 工作流：生成 Conventional Commits 提交信息、管理 git worktree、回滚，以及给项目配好 gitmoji + commitlint + husky。
 - 数据竞赛（Kaggle、天池、DataFountain 等）：开赛时的仓库初始化、实验记录、提交额度管理、复盘答辩、多题并行时的总控。
-- 数学建模竞赛（国赛 CUMCM、美赛 MCM / ICM）：建模、写代码求解、写论文三个阶段，带算法资料、LaTeX 论文模板和 Word 论文排版工具。
+- 数学建模竞赛（国赛 CUMCM、美赛 MCM / ICM）支持选模、求解、出图和论文写作，既能做整题，也能单独处理已有成果。
 
 ## 安装
 
@@ -73,10 +73,10 @@ npx skills update -g -y
 
 | Skill | 用途 | 示例 |
 |---|---|---|
-| `git-commit` | 看改动生成 Conventional Commits 提交信息，跟随项目的 commitlint 配置（没有配置时默认带 emoji），改动太杂时会建议拆开提交 | `/git-commit --all` |
+| `git-commit` | 分析 Git 改动，按项目规范拟写提交信息、建议拆分或提交。无配置时默认带 emoji | `/git-commit --all` |
 | `git-worktree` | 在 `~/worktrees/<host>/<owner>/<repo>/` 下集中创建、列出、删除 worktree，可以把未提交的改动一起带过去 | `/git-worktree add feature-ui` |
-| `git-rollback` | 把分支回滚到某个历史版本：先查未提交改动、自动建备份分支、预览，再 reset 或 revert（含 merge 提交也能回滚） | `/git-rollback --branch dev` |
-| `gitmoji-commitlint-setup` | 给项目装 commitlint 和 husky 的 commit-msg 钩子，gitmoji 风格和纯 Conventional Commits 二选一 | 「给这个项目配上 gitmoji 提交规范」 |
+| `git-rollback` | 默认用本地引用只读预览，确认执行后先备份，再按情况 reset 或 revert | `/git-rollback --branch dev` |
+| `gitmoji-commitlint-setup` | 配置或排查 commitlint 和 Husky，支持 gitmoji 或纯 Conventional Commits，可用正反例验证实际钩子 | 「给这个项目配上 gitmoji 提交规范」 |
 
 ### 数据竞赛（comp-kit）
 
@@ -84,17 +84,17 @@ npx skills update -g -y
 
 | Skill | 用途 |
 |---|---|
-| `comp-init` | 初始化竞赛仓库：目录结构、AGENTS.md 入口文件、官网材料存档、数据审计、验证方案、分数上下界和单次提交能分辨的最小差异 |
-| `comp-experiment` | 保证实验结论可信：一次只改一个变量、按数据来源分组切折、同口径对照、证据分级；也用于判断离线提升能否在线上兑现 |
-| `comp-submit` | 提交管理：提交前用脚本校验、准入门槛、每次提交留证据和回执、每日额度预算、探针提交、B 榜冻结 |
-| `comp-retrospective` | 阶段复盘和答辩：作战手册、被证伪的想法清单、离线和线上分数的对照表、答辩 PPT 和问答准备 |
-| `comp-campaign` | 多道题并行时的统筹：看板、额度与提交权限、共享机器分配、子代理使用规范、夜间值守与唤醒 |
+| `comp-init` | 按需建仓、整理规则、审计数据和验证本地基线。初始化不默认投递 |
+| `comp-experiment` | 设计可比较的实验，诊断泄漏与分数偏差，记录结果和适用条件 |
+| `comp-submit` | 校验提交物，安排单题额度，登记回执，区分上传、受理和评分，准备冻结包 |
+| `comp-retrospective` | 从实验与回执提炼阶段结论、线上兑现率和后续计划，准备答辩材料 |
+| `comp-campaign` | 多题进度看板、提交授权与额度分配、共享机器调度和远程训练值守 |
 
 ### 数学建模（math-modeling）
 
 | Skill | 用途 |
 |---|---|
-| `math-modeling` | 国赛 / 美赛的三角色流程（建模手、编程手、论文手），带 7 大类算法资料、阶段门禁与可选的 Subagent 复核，以及 docx、latex、figure、xlsx、pdf、论文检索六个子工具 |
+| `math-modeling` | 按需选用建模、编程和论文工具。含 7 类算法资料、输入复验、图表检查、Word 与 LaTeX 校验、Excel、PDF 和论文检索 |
 
 ## 支持的 Agent
 
@@ -131,6 +131,9 @@ agy 全局安装时不读 `~/.agents/skills`，要在 `~/.gemini/config/skills.j
 **和别的 skill 集合有什么不同？** 这里只收作者自己在 Git 工作流、数据竞赛和数学建模中反复使用的流程，保持精简；想找更大的通用 skill 合集，可以去 [Agent Skills](https://agentskills.io) 生态里挑。
 
 ## 编写 skill 的约定
+
+- 入口写清适用场景、关键判断和操作边界。按需链接专业资料，确定性约束优先用脚本检查。经验值可作为建议，只有明确要求才作为硬限制。
+- 改动脚本时用真实产物或最小样例验证，改动描述时检查相邻任务是否误触发。见[验证说明](evals/README.md)。
 
 - skill 放在 `plugins/<plugin>/skills/<name>/SKILL.md`。frontmatter 里的 `name` 用小写加连字符，和目录名一致；值以 `[` 或 `<` 开头时要加引号，不然 `npx skills` 会跳过这个 skill。
 - skill 目录里不要再放第二个 `SKILL.md`，子文档换个名字（比如 `GUIDE.md`），否则 Codex 和 opencode 会把它当成另一个 skill 注册。

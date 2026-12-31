@@ -4,9 +4,9 @@
 
 ---
 
-## 强制规则（每个脚本顶部）
+## 可编辑文字
 
-以下三行**不可协商**，必须出现在每个脚本顶部、创建任何图形之前：
+需要可编辑 SVG 时可在绘图前设置。字体按实际字符和模板选择。
 
 ```python
 plt.rcParams['font.family'] = 'sans-serif'
@@ -227,28 +227,3 @@ def finalize_figure(fig, out_path, formats=None, dpi=300,
         plt.close(fig)
     return saved
 ```
-
----
-
-## 验证规则
-
-- `make_grouped_bar`：`len(categories)` 必须等于 `series` 中每个数组的长度。
-- `make_trend`：`y_series` 中每个数组长度必须与 `x` 相同。
-- `make_heatmap`：`matrix` 必须是 2D；`x_labels` 长度 = `matrix.shape[1]`；
-  `y_labels` 长度 = `matrix.shape[0]`。
-- `finalize_figure`：支持格式 — `png`、`pdf`、`svg`、`eps`、`jpg`、`tif`。
-
----
-
-## 约定
-
-- 输出保存在 `PROJECT_ROOT/figures/` 下；`finalize_figure` 自动创建父目录。
-- 在无头/批量运行中，导入 pyplot 前设置非交互后端：
-  ```python
-  import matplotlib
-  matplotlib.use('Agg')
-  import matplotlib.pyplot as plt
-  ```
-- 保存后始终 `plt.close(fig)` 释放内存。
-- 多面板图中，优先一个基线色系加一个主色系；保留绿/红用于增减方向提示。
-- 当颜色角色、分辨率或布局未指定且会改变图形时，最终化前与用户确认。

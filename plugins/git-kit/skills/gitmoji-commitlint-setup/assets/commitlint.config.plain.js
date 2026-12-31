@@ -18,6 +18,12 @@ const TYPES = [
 ];
 
 module.exports = {
+  parserPreset: {
+    parserOpts: {
+      headerPattern: /^([\w-]+)(?:\((\S+)\))?!?:\s(.+)/,
+      headerCorrespondence: ['type', 'scope', 'subject'],
+    },
+  },
   rules: {
     'type-enum': [2, 'always', TYPES],
     'type-empty': [2, 'never'],

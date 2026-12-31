@@ -49,29 +49,6 @@ LITERAL_ENV_RE = re.compile(
 )
 VERB_RE = re.compile(r"\\verb\*?(?P<delimiter>[^\w\s]).*?(?P=delimiter)")
 APPENDIX_RE = re.compile(r"\\appendix\b|\\begin\s*\{appendices\}")
-QUALITY_DEFAULTS = {
-    "cumcm": {
-        "min_content_units": 15_000,
-        "min_pages": 20,
-        "min_equations": 5,
-        "min_figures": 8,
-        "min_tables": 3,
-    },
-    "mcm-icm": {
-        "min_content_units": 0,
-        "min_pages": 0,
-        "min_equations": 0,
-        "min_figures": 8,
-        "min_tables": 0,
-    },
-    "generic": {
-        "min_content_units": 0,
-        "min_pages": 0,
-        "min_equations": 0,
-        "min_figures": 8,
-        "min_tables": 0,
-    },
-}
 STANDARD_14_FONTS = {
     "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique",
     "Helvetica", "Helvetica-Bold", "Helvetica-Oblique",
@@ -615,36 +592,6 @@ def _normalise_questions(questions: list[str] | tuple[str, ...] | None) -> list[
     return result
 
 
-def _thresholds(
-    contest: str,
-    quality_checks: bool,
-    values: dict[str, int | None],
-    max_pages: int | None,
-    override_reason: str | None,
-) -> tuple[dict[str, int], list[dict]]:
-    if max_pages is not None and max_pages <= 0:
-        raise ValueError("max_pages 必须为正整数")
-    defaults = QUALITY_DEFAULTS[contest] if quality_checks else {}
-    thresholds: dict[str, int] = {}
-    overrides = []
-    for key, explicit in values.items():
-        if explicit is not None and explicit < 0:
-            raise ValueError(f"{key} 不能为负数")
-        default = int(defaults.get(key, 0))
-        value = default if explicit is None else explicit
-        if quality_checks and explicit is not None and explicit < default:
-            if not override_reason or not override_reason.strip():
-                raise ValueError(f"降低 {key} 质量门槛必须提供 override_reason")
-            overrides.append({
-                "name": key,
-                "default": default,
-                "value": explicit,
-                "reason": override_reason.strip(),
-            })
-        thresholds[key] = int(value)
-    return thresholds, overrides
-
-
 def source_bundle_sha256(main_tex: Path) -> str:
     if main_tex.is_symlink():
         raise ValueError("LaTeX 主入口不能是符号链接")
@@ -719,7 +666,7 @@ def _pdf_image_dpi(path: Path) -> tuple[list[int], list[str]]:
     return values, []
 
 
-def _audit_pdf(path: Path, *, min_image_dpi: int, require_image_audit: bool) -> dict:
+def _audit_pdf(path: Path, *, min_image_dpi: int | None, require_image_audit: bool) -> dict:
     try:
         from pypdf import PdfReader
     except ImportError as error:
@@ -760,7 +707,12 @@ def _audit_pdf(path: Path, *, min_image_dpi: int, require_image_audit: bool) -> 
                 unembedded_fonts.add(str(name).lstrip("/"))
 
     dpi_values, dpi_issues = _pdf_image_dpi(path)
-    issues = list(dpi_issues) if require_image_audit else []
+    issues = []
+    warnings = []
+    if require_image_audit or min_image_dpi is not None:
+        issues.extend(dpi_issues)
+    else:
+        warnings.extend(dpi_issues)
     if blank_pages:
         issues.append("PDF 存在空白页：" + "、".join(map(str, blank_pages)))
     unique_sizes = sorted(set(page_sizes))
@@ -770,10 +722,12 @@ def _audit_pdf(path: Path, *, min_image_dpi: int, require_image_audit: bool) -> 
         ))
     if unembedded_fonts:
         issues.append("PDF 字体未嵌入：" + "、".join(sorted(unembedded_fonts)))
-    if dpi_values and min(dpi_values) < min_image_dpi:
-        issues.append(
-            f"PDF 内嵌位图最低分辨率 {min(dpi_values)} DPI，低于 {min_image_dpi} DPI"
-        )
+    if dpi_values:
+        lowest = min(dpi_values)
+        if min_image_dpi is not None and lowest < min_image_dpi:
+            issues.append(f"PDF 内嵌位图最低分辨率 {lowest} DPI，低于要求 {min_image_dpi} DPI")
+        elif min_image_dpi is None and lowest < 300:
+            warnings.append(f"PDF 内嵌位图最低分辨率 {lowest} DPI，建议按最终尺寸检查清晰度")
     return {
         "pages": len(reader.pages),
         "blank_pages": blank_pages,
@@ -782,6 +736,7 @@ def _audit_pdf(path: Path, *, min_image_dpi: int, require_image_audit: bool) -> 
         "raster_images": len(dpi_values) // 2,
         "min_image_dpi": min(dpi_values) if dpi_values else None,
         "_page_texts": page_texts,
+        "warnings": warnings,
         "issues": issues,
     }
 
@@ -855,7 +810,7 @@ def inspect_paper(
     min_equations: int | None = None,
     min_figures: int | None = None,
     min_tables: int | None = None,
-    min_image_dpi: int = 300,
+    min_image_dpi: int | None = None,
     require_pdf: bool | None = None,
     questions: list[str] | tuple[str, ...] | None = None,
     override_reason: str | None = None,
@@ -863,9 +818,10 @@ def inspect_paper(
     """检查源码、引用、图表、子问题覆盖和已绑定的渲染 PDF。"""
     if contest not in CONTESTS:
         raise ValueError(f"不支持的竞赛配置：{contest}")
-    if min_image_dpi <= 0:
+    if min_image_dpi is not None and min_image_dpi <= 0:
         raise ValueError("min_image_dpi 必须为正整数")
     for name, value in (
+        ("max_pages", max_pages),
         ("body_start_page", body_start_page),
         ("appendix_start_page", appendix_start_page),
     ):
@@ -876,6 +832,7 @@ def inspect_paper(
         raise FileNotFoundError(f"LaTeX 入口不存在：{main}")
     root = _project_root(main)
     source, source_files, issues = _collect_sources(main)
+    warnings = []
     _reject_symlinks(root)
     issues.extend(_resource_binding_issues(root))
     has_appendix = bool(APPENDIX_RE.search(source))
@@ -890,9 +847,9 @@ def inspect_paper(
     if "\\begin{document}" not in source or "\\end{document}" not in source:
         issues.append("LaTeX 入口缺少完整的 document 环境")
     if not re.search(r"\\begin\s*\{abstract\}", source):
-        issues.append("缺少摘要环境")
+        warnings.append("未识别到摘要环境，请按实际模板核对")
     if not re.search(r"\\(?:keywords|keyword)\s*\{", source, re.I):
-        issues.append("缺少关键词命令")
+        warnings.append("未识别到关键词命令，请按实际模板核对")
 
     placeholders = sorted(set(re.findall(
         r"LATEX_TEMPLATE_[A-Z_]+|\bTODO\b|待补充|请填写|PLACEHOLDER",
@@ -988,7 +945,9 @@ def inspect_paper(
     if unused_manual:
         issues.append("手工参考文献未被正文引用：" + "、".join(unused_manual))
 
-    document = source.split("\\begin{document}", 1)[-1]
+    document = source.split("\\begin{document}", 1)[-1].split("\\end{document}", 1)[0]
+    if not document.strip():
+        issues.append("正文为空")
     document = re.sub(r"\\begin\s*\{[^}]+\}|\\end\s*\{[^}]+\}", " ", document)
     document = re.sub(r"\\[A-Za-z@]+\*?(?:\[[^]]*\])?", " ", document)
     document = re.sub(r"[{}$^_&~#]", " ", document)
@@ -998,8 +957,6 @@ def inspect_paper(
     ))
 
     question_ids = _normalise_questions(questions)
-    if quality_checks and not question_ids:
-        issues.append("质量校验必须通过 --questions 声明全部子问题（如 q1 q2）")
     question_coverage = {}
     for question in question_ids:
         matched = any(re.match(
@@ -1009,28 +966,17 @@ def inspect_paper(
         if not matched:
             issues.append(f"子问题 {question} 缺少正式结果图（label 应以 fig:{question}- 开头）")
 
-    threshold_values, threshold_overrides = _thresholds(
-        contest,
-        quality_checks,
-        {
-            "min_content_units": min_content_units,
-            "min_pages": min_pages,
-            "min_equations": min_equations,
-            "min_figures": min_figures,
-            "min_tables": min_tables,
-        },
-        max_pages,
-        override_reason,
-    )
-    if quality_checks and min_image_dpi < 300:
-        if not override_reason or not override_reason.strip():
-            raise ValueError("降低 min_image_dpi 质量门槛必须提供 override_reason")
-        threshold_overrides.append({
-            "name": "min_image_dpi",
-            "default": 300,
-            "value": min_image_dpi,
-            "reason": override_reason.strip(),
-        })
+    threshold_values = {
+        "min_content_units": min_content_units,
+        "min_pages": min_pages,
+        "min_equations": min_equations,
+        "min_figures": min_figures,
+        "min_tables": min_tables,
+    }
+    for name, value in threshold_values.items():
+        if value is not None and value < 0:
+            raise ValueError(f"{name} 不能为负数")
+    threshold_overrides = []
 
     source_hash = source_bundle_sha256(main)
     rendered_pages = None
@@ -1060,8 +1006,9 @@ def inspect_paper(
             rendered_pages = pdf_audit["pages"]
             page_texts = pdf_audit.pop("_page_texts", [])
             issues.extend(pdf_audit["issues"])
+            warnings.extend(pdf_audit["warnings"])
             if contest == "cumcm":
-                body_start = body_start_page or 2
+                body_start = body_start_page or (2 if rendered_pages > 1 else 1)
                 detected_appendix = (
                     _appendix_start_page(source, page_texts) if has_appendix else None
                 )
@@ -1076,11 +1023,11 @@ def inspect_paper(
                         f"显式附录起始页 {appendix_start_page} 与 PDF 自动定位页 "
                         f"{detected_appendix} 不一致"
                     )
-                if body_start > rendered_pages + 1:
+                if body_start > rendered_pages:
                     issues.append(
                         f"正文起始页 {body_start} 超出 PDF 总页数 {rendered_pages}"
                     )
-                elif body_end < body_start or body_end > rendered_pages + 1:
+                elif appendix_start is not None and not body_start < appendix_start <= rendered_pages:
                     issues.append(
                         f"附录起始页 {body_end} 与正文起始页 {body_start}、"
                         f"PDF 总页数 {rendered_pages} 不一致"
@@ -1096,7 +1043,9 @@ def inspect_paper(
             issues.append(f"PDF 检查失败：{error}")
     elif pdf is not None:
         issues.append(f"指定的 PDF 不存在：{pdf}")
-    elif must_have_pdf:
+    elif must_have_pdf or min_pages or any(
+        value is not None for value in (max_pages, min_image_dpi, body_start_page, appendix_start_page)
+    ):
         issues.append("缺少编译后的 PDF，无法执行实际页数和版面检查")
 
     metrics = {
@@ -1123,16 +1072,16 @@ def inspect_paper(
         minimum = threshold_values[key]
         if minimum and metrics[metric_key] < minimum:
             issues.append(
-                f"预警：{labels[metric_key]} {metrics[metric_key]}，低于质量目标 {minimum}"
+                f"{labels[metric_key]} {metrics[metric_key]}，低于要求 {minimum}"
             )
     minimum_pages = threshold_values["min_pages"]
     if rendered_pages is not None and minimum_pages and rendered_pages < minimum_pages:
-        issues.append(f"预警：实际页数 {rendered_pages}，低于质量目标 {minimum_pages}")
+        issues.append(f"实际页数 {rendered_pages}，低于要求 {minimum_pages}")
     if max_pages is not None:
         if contest == "cumcm" and body_pages is not None and body_pages > max_pages:
-            issues.append(f"正文页数 {body_pages}，超过官方上限 {max_pages}")
+            issues.append(f"正文页数 {body_pages}，超过指定上限 {max_pages}")
         elif contest != "cumcm" and rendered_pages is not None and rendered_pages > max_pages:
-            issues.append(f"PDF 总页数 {rendered_pages}，超过官方上限 {max_pages}")
+            issues.append(f"PDF 总页数 {rendered_pages}，超过指定上限 {max_pages}")
 
     return {
         "main_tex": str(main),
@@ -1147,6 +1096,7 @@ def inspect_paper(
         "thresholds": threshold_values,
         "threshold_overrides": threshold_overrides,
         "metrics": metrics,
+        "warnings": list(dict.fromkeys(warnings)),
         "issues": list(dict.fromkeys(issues)),
         "passed": not issues,
     }
@@ -1177,13 +1127,15 @@ def _tool_version(executable: str | None) -> str | None:
 def _warning_lines(log: str) -> tuple[list[str], list[str]]:
     fatal = []
     if re.search(
-        r"undefined references|Citation .+ undefined|There were undefined citations",
+        r"undefined references|(?:Citation|Reference) .+ undefined|There were undefined citations",
         log,
         re.I,
     ):
         fatal.append("编译日志仍有未解析的引用或文献")
     if re.search(r"Undefined control sequence|! LaTeX Error", log, re.I):
         fatal.append("编译日志包含 LaTeX 错误")
+    if re.search(r"^Missing character:", log, re.M):
+        fatal.append("编译日志包含缺字错误")
     warnings = []
     for line in log.splitlines():
         stripped = line.strip()
@@ -1224,6 +1176,7 @@ def build_paper(
     output_dir: Path | None = None,
     publish_path: Path | None = None,
     timeout: int = 180,
+    strict_warnings: bool = False,
     allow_warnings: list[str] | tuple[str, ...] | None = None,
     override_reason: str | None = None,
     overwrite: bool = False,
@@ -1378,9 +1331,9 @@ def build_paper(
         allowed_warnings, blocked_warnings = _warning_gate(
             warnings, allow_warnings, override_reason
         )
-        issues = fatal_issues + [
-            f"编译预警：{warning}" for warning in blocked_warnings
-        ]
+        issues = fatal_issues
+        if strict_warnings or allow_warnings:
+            issues.extend(f"编译预警：{warning}" for warning in blocked_warnings)
         passed = not issues
         project_manifest = root / PROJECT_MANIFEST
         reproduce = [
@@ -1395,6 +1348,8 @@ def build_paper(
         ]
         if publish_target is not None:
             reproduce.extend(["--publish", str(publish_target)])
+        if strict_warnings:
+            reproduce.append("--strict-warnings")
         for pattern in allow_warnings or []:
             reproduce.extend(["--allow-warning", pattern])
         if override_reason:
@@ -1557,7 +1512,9 @@ def _parser() -> argparse.ArgumentParser:
     build.add_argument("--output-dir", type=Path)
     build.add_argument("--publish", type=Path)
     build.add_argument("--timeout", type=int, default=180)
-    build.add_argument("--allow-warning", action="append", default=[])
+    build.add_argument("--strict-warnings", action="store_true", help="将普通编译预警也视为失败")
+    build.add_argument("--allow-warning", action="append", default=[],
+                       help="按正则豁免已核对的预警，其他预警视为失败")
     build.add_argument("--override-reason")
     build.add_argument("--overwrite", action="store_true")
 
@@ -1565,7 +1522,7 @@ def _parser() -> argparse.ArgumentParser:
     validate.add_argument("main_tex", type=Path)
     validate.add_argument("--contest", choices=sorted(CONTESTS), default="cumcm")
     validate.add_argument("--pdf", type=Path)
-    validate.add_argument("--quality-checks", action="store_true")
+    validate.add_argument("--quality-checks", action="store_true", help="核对 PDF 构建及版面，不设篇幅或图表数量")
     validate.add_argument("--min-content-units", type=int)
     validate.add_argument("--min-pages", type=int)
     validate.add_argument("--max-pages", type=int)
@@ -1574,8 +1531,8 @@ def _parser() -> argparse.ArgumentParser:
     validate.add_argument("--min-equations", type=int)
     validate.add_argument("--min-figures", type=int)
     validate.add_argument("--min-tables", type=int)
-    validate.add_argument("--min-image-dpi", type=int, default=300)
-    validate.add_argument("--questions", nargs="+")
+    validate.add_argument("--min-image-dpi", type=int)
+    validate.add_argument("--questions", nargs="+", help="指定必须有结果图的子问题，如 q1 q3")
     validate.add_argument("--override-reason")
     validate.add_argument(
         "--no-require-pdf",
@@ -1627,6 +1584,7 @@ def main() -> int:
                 output_dir=arguments.output_dir,
                 publish_path=arguments.publish,
                 timeout=arguments.timeout,
+                strict_warnings=arguments.strict_warnings,
                 allow_warnings=arguments.allow_warning,
                 override_reason=arguments.override_reason,
                 overwrite=arguments.overwrite,

@@ -1,7 +1,7 @@
 {
   "name": "math-modeling",
   "version": "0.3.1",
-  "description": "数学建模竞赛（CUMCM / MCM / ICM）三角色工作流：建模分析、代码实现、论文撰写。",
+  "description": "数学建模竞赛（CUMCM、MCM/ICM 等）的选模、求解、绘图与论文写作。可单独使用各项能力，按实际交付物验证。",
   "author": {
     "name": "hoobnn",
     "email": "uhoobnn@ikuyu.com"
@@ -17,8 +17,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Math Modeling",
-    "shortDescription": "数学建模竞赛三阶段工作流。",
-    "longDescription": "为数学建模竞赛（CUMCM、MCM/ICM 等）提供建模分析 → 代码实现 → 论文撰写三角色协作工作流程，含 7 大类算法资源库、建模手/编程手/论文手三角色工作细则、阶段门禁与可选的 Subagent 复核、出版级科研可视化，并集成 docx / latex / figure / xlsx / pdf / paper_search 六个子工具。基于上游 MIT 开源 skill 收录（只打包技能本体，见 skills/math-modeling/references/README.md）。",
+    "shortDescription": "数学建模、求解、绘图与论文写作。",
+    "longDescription": "数学建模竞赛（CUMCM、MCM/ICM 等）的选模、求解、绘图与论文写作。可单独使用各项能力，按实际交付物验证。含 7 类算法资料、复现清单和 Word、LaTeX、绘图、Excel、PDF、论文检索工具。",
     "developerName": "hoobnn",
     "category": "Productivity",
     "capabilities": [

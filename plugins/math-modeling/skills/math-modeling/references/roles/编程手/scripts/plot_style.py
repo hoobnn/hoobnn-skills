@@ -454,17 +454,19 @@ def export_figure(
     dpi: int = 300,
     grayscale_preview: bool = True,
     strict_layout: bool = True,
-    strict_design: bool = True,
+    strict_design: bool = False,
 ) -> dict[str, str]:
     """按固定物理尺寸导出（向后兼容）。新代码请用 tools/figure/scripts/export_figure.py。"""
-    if dpi < 300:
-        raise ValueError("论文图 PNG 的 dpi 不能低于 300")
+    if dpi <= 0:
+        raise ValueError("PNG 的 dpi 必须为正数")
     layout_issues = audit_layout(fig)
     if strict_layout and layout_issues:
         raise ValueError("版面预检未通过：" + "；".join(layout_issues))
     design_issues = audit_design(fig)
     if strict_design and design_issues:
         raise ValueError("出版设计预检未通过：" + "；".join(design_issues))
+    if design_issues:
+        warnings.warn("；".join(design_issues), stacklevel=2)
     stem = resolve_output_stem(output_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
     svg_path = stem.with_suffix(".svg")

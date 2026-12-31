@@ -1,0 +1,82 @@
+[
+ {
+  "query": "开个 worktree 并行做支付功能",
+  "should_trigger": true
+ },
+ {
+  "query": "把当前未提交的代码挪到另一个工作树",
+  "should_trigger": true
+ },
+ {
+  "query": "列出仓库已注册的工作树和对应分支",
+  "should_trigger": true
+ },
+ {
+  "query": "清理已经不存在的 worktree 记录",
+  "should_trigger": true
+ },
+ {
+  "query": "删除上周为 hotfix 创建的 worktree，保留分支",
+  "should_trigger": true
+ },
+ {
+  "query": "把这条 stash 迁去已有的调试 worktree",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我把 worktree 根目录改到另一块盘",
+  "should_trigger": true
+ },
+ {
+  "query": "新开一个分支目录，一边跑主线一边改 UI",
+  "should_trigger": true
+ },
+ {
+  "query": "从同一个 Git 仓库检出第二个目录，只读测试某个 tag",
+  "should_trigger": true
+ },
+ {
+  "query": "把以前散在项目旁的 worktrees 挪到统一目录",
+  "should_trigger": true
+ },
+ {
+  "query": "切换当前目录到已存在的分支",
+  "should_trigger": false
+ },
+ {
+  "query": "在当前 worktree 里提交改动",
+  "should_trigger": false
+ },
+ {
+  "query": "用 git clone 下载一个新仓库",
+  "should_trigger": false
+ },
+ {
+  "query": "删掉合并过的本地分支",
+  "should_trigger": false
+ },
+ {
+  "query": "从同事的分支 cherry-pick 一个 commit",
+  "should_trigger": false
+ },
+ {
+  "query": "为 Python 项目单独建个 venv",
+  "should_trigger": false
+ },
+ {
+  "query": "恢复上次 git reset 前的分支",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我给 monorepo 新建一个 workspace 包",
+  "should_trigger": false
+ },
+ {
+  "query": "把另一个目录注册为 Git submodule",
+  "should_trigger": false
+ },
+ {
+  "query": "对比 feature 和 main 的 diff",
+  "should_trigger": false
+ }
+]

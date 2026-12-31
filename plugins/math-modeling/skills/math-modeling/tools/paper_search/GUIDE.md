@@ -27,7 +27,7 @@ $env:ANYSEARCH_API_KEY = "<密钥>"
 python scripts/hybrid_scholar.py --query "analytic hierarchy process" --limit 8
 ```
 
-诊断单个引擎时可用 `--openalex-only` 或 `--anysearch-only`；正式文献检索默认不得只运行一个引擎。
+需要单独检索时用 `--openalex-only` 或 `--anysearch-only`，注明实际检索范围。
 
 ## 核验规则
 

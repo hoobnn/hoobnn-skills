@@ -16,12 +16,12 @@
     {
       "name": "comp-kit",
       "source": "./plugins/comp-kit",
-      "description": "数据竞赛作战工具集：仓库初始化（comp-init）、实验纪律（comp-experiment）、提交管理（comp-submit）、阶段复盘与答辩（comp-retrospective）、多赛题并行总控（comp-campaign），方法论提炼自时间序列决策赛与七题并行 CV / 语音赛两轮完整实战。"
+      "description": "数据竞赛工具，涵盖按需建仓、实验设计与分析、单题提交校验与回执、阶段复盘与答辩，以及多赛题统筹。"
     },
     {
       "name": "math-modeling",
       "source": "./plugins/math-modeling",
-      "description": "数学建模竞赛（CUMCM / MCM / ICM）三角色工作流：建模分析、代码实现、论文撰写，含 7 大类算法资源库、三角色工作细则、阶段门禁与可选的 Subagent 复核，以及 docx / latex / figure / xlsx / pdf / paper_search 六个子工具。"
+      "description": "数学建模竞赛（CUMCM、MCM/ICM 等）的选模、求解、绘图与论文写作。可单独使用各项能力，按实际交付物验证。"
     }
   ]
 }

@@ -4,7 +4,7 @@ scipilot-figure-skill :: export_figure.py
 Unified figure export to multiple formats at exact final size.
 
 - Vector preferred: PDF / SVG / EPS for line/bar/scatter (lossless, journal-friendly).
-- Raster for photos / micrographs: PNG / TIFF at >= 300 DPI; never JPEG for data figures.
+- Raster for photos / micrographs: prefer PNG / TIFF at print resolution.
 - Embeds TrueType fonts (fonttype 42) so journals don't reject Type-3 PDFs.
 - Optional grayscale preview to sanity-check colorblind safety.
 
@@ -32,6 +32,7 @@ CLI: ``python export_figure.py demo`` 生成一张演示图并多格式导出。
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 from typing import Iterable
@@ -57,7 +58,7 @@ def export_figure(
     dpi: int = 300,
     size_inches: tuple[float, float] | None = None,
     grayscale_preview: bool = False,
-    tight: bool = True,
+    tight: bool | None = None,
     pad_inches: float = 0.05,
     transparent: bool = False,
 ) -> list[str]:
@@ -73,7 +74,7 @@ def export_figure(
         size_inches: (width, height) 英寸；指定后会 fig.set_size_inches() 强制
             最终尺寸。强烈建议传入——保证导出后不必在 Word/LaTeX 里二次缩放。
         grayscale_preview: 额外生成一张 _grayscale.png 供色盲安全检查。
-        tight: 是否走 bbox_inches='tight'（裁掉留白）。
+        tight: 是否裁掉留白，指定最终尺寸时默认关闭。
         pad_inches: tight 模式下保留的边距（英寸）。
         transparent: 透明背景（PPT/海报可能需要）。
 
@@ -88,6 +89,8 @@ def export_figure(
         raise ValueError(f"Unsupported formats: {unknown}. "
                          f"Supported: {sorted(SUPPORTED_FORMATS)}")
 
+    if tight is None:
+        tight = size_inches is None
     if size_inches is not None:
         if len(size_inches) != 2:
             raise ValueError("size_inches must be (width, height)")
@@ -99,37 +102,30 @@ def export_figure(
     plt.rcParams["svg.fonttype"] = "none"  # 文本仍可编辑，期刊通常更欢迎
 
     saved: list[str] = []
+    kwargs = {
+        "bbox_inches": "tight" if tight else None,
+        "pad_inches": pad_inches,
+        "transparent": transparent,
+    }
     for fmt in formats:
         if fmt in {"jpg", "jpeg"}:
-            print(f"[scipilot-figure-skill] WARNING: skipping {fmt} — "
-                  "JPEG is lossy and unsuitable for line/text figures.",
+            print("[scipilot-figure-skill] WARNING: JPEG may blur lines and text.",
                   file=sys.stderr)
-            continue
         path = f"{basename}.{fmt}"
         _ensure_parent(path)
-        kwargs: dict = {
-            "bbox_inches": "tight" if tight else None,
-            "pad_inches": pad_inches,
-            "transparent": transparent,
-        }
-        if fmt in RASTER_FORMATS:
-            kwargs["dpi"] = dpi
-        fig.savefig(path, **kwargs)
+        fig.savefig(path, dpi=dpi, **kwargs)
         saved.append(path)
         print(f"[scipilot-figure-skill] wrote {path}")
 
     if grayscale_preview:
-        gray_path = _grayscale_from(fig, basename, dpi=dpi)
+        gray_path = _grayscale_from(fig, basename, dpi=dpi, **kwargs)
         if gray_path:
             saved.append(gray_path)
     return saved
 
 
-def _grayscale_from(fig, basename: str, dpi: int) -> str | None:
-    """
-    导出灰度预览版用于色盲安全检查。
-    优先用 PIL 转灰度；找不到 PIL 时退化为重新画图（关闭颜色）。
-    """
+def _grayscale_from(fig, basename: str, dpi: int, **kwargs) -> str | None:
+    """在内存渲染预览，不生成或覆盖正式 PNG。"""
     try:
         from PIL import Image
     except ImportError:
@@ -137,12 +133,12 @@ def _grayscale_from(fig, basename: str, dpi: int) -> str | None:
               "grayscale preview skipped.", file=sys.stderr)
         return None
 
-    png_path = f"{basename}.png"
-    _ensure_parent(png_path)
-    fig.savefig(png_path, dpi=dpi, bbox_inches="tight")
-
     gray_path = f"{basename}_grayscale.png"
-    Image.open(png_path).convert("L").save(gray_path)
+    _ensure_parent(gray_path)
+    with io.BytesIO() as buffer:
+        fig.savefig(buffer, format="png", dpi=dpi, **kwargs)
+        with Image.open(buffer) as image:
+            image.convert("L").save(gray_path, dpi=(dpi, dpi))
     print(f"[scipilot-figure-skill] wrote {gray_path} (grayscale preview)")
     return gray_path
 
