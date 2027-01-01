@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""暴露度与流向分解（comp-kit / comp-experiment）。
+"""暴露度与流向分解（comp-kit / comp-research）。
 
 按唯一 ID 对齐候选、锚点与可选真值，统计改动数量和方向。
 JSON 的 changed / total / flows 可供 gate_candidate.measure_exposure 使用。

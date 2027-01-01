@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-ASSETS = Path(__file__).resolve().parents[2] / "plugins/comp-kit/skills/comp-experiment/assets"
+ASSETS = Path(__file__).resolve().parents[2] / "plugins/comp-kit/skills/comp-research/assets"
 
 
 class ExperimentTest(unittest.TestCase):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""按来源组的配对 bootstrap CI（comp-kit / comp-experiment）。
+"""按来源组的配对 bootstrap CI（comp-kit / comp-research）。
 
 比较两臂（锚点 vs 候选）在同一 dev 集上的指标差，重采样单位是**来源组**而不是行：
 同一视频 / 底图 / 说话人的样本一起进出，每次重算完整官方指标，不把逐组指标平均后当官方量。

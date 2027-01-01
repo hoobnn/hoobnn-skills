@@ -86,10 +86,8 @@ These are distilled from two competitions: a time-series decision task, and a CV
 
 | Skill | What it does |
 |---|---|
-| `comp-init` | Sets up a competition repo, archives rules, audits data and validates local baselines. Online submissions require authorization |
-| `comp-experiment` | Designs comparable experiments, diagnoses leakage and score discrepancies, and records findings and limits |
+| `comp-research` | Sets up competition repositories, checks baselines, designs and diagnoses experiments, and turns results into retrospectives or defense materials |
 | `comp-submit` | Checks artifacts, plans a single task’s quota, tracks uploads, acceptance and scores, and prepares frozen packages |
-| `comp-retrospective` | Uses experiments and receipts to assess which gains transferred to the leaderboard, plan next steps and prepare a defense |
 | `comp-campaign` | Coordinates progress, submission authority, quotas, shared compute and remote training across tasks |
 
 ### Math modeling (math-modeling)

@@ -1,0 +1,242 @@
+[
+ {
+  "query": "我报了天池的一个新比赛「电力负荷预测」，帮我把参赛仓库搭起来，官网规则我存在 ~/Downloads/tianchi_rules.pdf",
+  "should_trigger": true
+ },
+ {
+  "query": "新开一个 kaggle 比赛项目，playground s5e9，要按我们那套 docs/ 知识库的结构来",
+  "should_trigger": true
+ },
+ {
+  "query": "刚拿到 datafountain 的数据，先把 CLAUDE.md 和 AGENTS.md 写出来，评分是 macro f1，每天 3 次提交",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我把比赛官网的题目描述、评分说明和 FAQ 存档进 metadata/ 并整理成 requirements.md",
+  "should_trigger": true
+ },
+ {
+  "query": "参加讯飞的一个语音增强赛，帮我初始化参赛仓库，用 uv 管环境",
+  "should_trigger": true
+ },
+ {
+  "query": "比赛还没开始建模，先把验证协议和上下界定下来，数据在 data/raw，好像有很多增强副本",
+  "should_trigger": true
+ },
+ {
+  "query": "开赛第一天要做哪些事？帮我按清单过一遍这个 AI4S 比赛的仓库，现在只有一个 baseline.py",
+  "should_trigger": true
+ },
+ {
+  "query": "这个比赛仓库是同事搭的，缺 docs 知识库和门禁脚本，帮我补齐到标准布局",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我算一下这个比赛的常数策略下界和 oracle 上界，然后交第一发验证管道",
+  "should_trigger": true
+ },
+ {
+  "query": "把 check_submission.py 和 gate_candidate.py 脚手架拷进 src 并按这个比赛的提交格式填好 MANIFEST",
+  "should_trigger": true
+ },
+ {
+  "query": "试一下把 lag7 和 rolling mean 特征加进去，看 OOF 会不会涨",
+  "should_trigger": true
+ },
+ {
+  "query": "本地 cv 从 0.8734 涨到 0.8791 了，线上会涨吗？",
+  "should_trigger": true
+ },
+ {
+  "query": "这个 flip TTA 线上只差了 0.003，算不算证伪？测试集 141 段",
+  "should_trigger": true
+ },
+ {
+  "query": "帮我写一下这次 sam 精修实验的门禁判据，开跑前登记进 experiment-log",
+  "should_trigger": true
+ },
+ {
+  "query": "为什么离线好线上差？dev 上 +0.02，线上反而 -0.005",
+  "should_trigger": true
+ },
+ {
+  "query": "记录一下这次实验：换了 convnext_tiny，seed 42，5 折，oof 0.91，产物在 submissions/v7",
+  "should_trigger": true
+ },
+ {
+  "query": "验证「按视频分组切折」这个假设，帮我做个 verify 脚本",
+  "should_trigger": true
+ },
+ {
+  "query": "折怎么切？这些图片好像有很多是同一张底图的增强副本",
+  "should_trigger": true
+ },
+ {
+  "query": "连续四个方向在 cracked 类上都是 TP 涨一点 FP 涨一堆，是不是该停下来看看",
+  "should_trigger": true
+ },
+ {
+  "query": "给我算一下这个比赛翻一个样本线上分数会动多少，900 张图 F1",
+  "should_trigger": true
+ },
+ {
+  "query": "初赛结束了，帮我写个复盘",
+  "should_trigger": true
+ },
+ {
+  "query": "复赛开始前把初赛的经验整理一下，哪些结论下一阶段还能用",
+  "should_trigger": true
+ },
+ {
+  "query": "晋级决赛了，准备答辩，帮我组织材料和 QA 弹药",
+  "should_trigger": true
+ },
+ {
+  "query": "这一周没新高了，把这几天的教训沉淀一下别再惯性消耗",
+  "should_trigger": true
+ },
+ {
+  "query": "从 experiment-log 提炼一下证伪清单，下阶段别重走死路",
+  "should_trigger": true
+ },
+ {
+  "query": "做个离线线上标定库看看这题的兑现率",
+  "should_trigger": true
+ },
+ {
+  "query": "答辩 PPT 内容怎么组织，分数轨迹和证伪记录放哪",
+  "should_trigger": true
+ },
+ {
+  "query": "赛后总结一下，哪些脚本下场比赛能直接复用",
+  "should_trigger": true
+ },
+ {
+  "query": "把三个比赛的跨题规律沉淀到工作区的 METHODOLOGY.md",
+  "should_trigger": true
+ },
+ {
+  "query": "给复盘文档补上下一阶段作战计划和冻结死线",
+  "should_trigger": true
+ },
+ {
+  "query": "第一次向这个赛段提交，帮我用现成的基线包验证平台有没有受理",
+  "should_trigger": false
+ },
+ {
+  "query": "今天还剩 2 次提交，怎么安排比较好",
+  "should_trigger": false
+ },
+ {
+  "query": "复赛的代码冻结登记要求填 SHA-256，帮我核对最终压缩包和登记表",
+  "should_trigger": false
+ },
+ {
+  "query": "只给现有的比赛仓库加个 gitmoji 提交规范和 commit-msg 钩子",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我新建一个 fastapi 项目骨架，带 docker-compose 和 pytest",
+  "should_trigger": false
+ },
+ {
+  "query": "写一个 README 说明怎么用 uv 装依赖跑训练",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我做数学建模竞赛 B 题的题目分析和模型选择",
+  "should_trigger": false
+ },
+ {
+  "query": "把 kaggle 的 titanic 数据集用 kaggle api 下载到本地并解压",
+  "should_trigger": false
+ },
+ {
+  "query": "同时参加了三个比赛，帮我搭个总控看板管各题进度",
+  "should_trigger": false
+ },
+ {
+  "query": "训练脚本 OOM 了，帮我看看 dataloader 哪里内存泄漏",
+  "should_trigger": false
+ },
+ {
+  "query": "这场比赛取最后一次有效成绩，今天只剩一次额度了，还要试探针吗",
+  "should_trigger": false
+ },
+ {
+  "query": "准备提交前帮我检查一下 output.csv 的列名和行数对不对",
+  "should_trigger": false
+ },
+ {
+  "query": "手里有 6 次线上回执，用它们拟合偏移量，校正下次提交的预测值",
+  "should_trigger": false
+ },
+ {
+  "query": "训练机器刚重启，帮我查一下远程比赛任务有没有自动恢复，别重复启动",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我在 pytorch 训练脚本里加一个 EMA，代码在 src/train.py",
+  "should_trigger": false
+ },
+ {
+  "query": "这个 lightgbm 的 num_leaves 和 learning_rate 一般设多少",
+  "should_trigger": false
+ },
+ {
+  "query": "跑一下 pytest 看看单元测试过不过",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我做网站改版的 A/B 测试显著性分析，转化率数据在 ab.csv",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我用 mlflow 把训练指标和参数记录下来",
+  "should_trigger": false
+ },
+ {
+  "query": "同时跑三个比赛，怎么派子代理和分配 GPU",
+  "should_trigger": false
+ },
+ {
+  "query": "网页提示上传成功但榜单没更新，帮我核对这次提交的回执，先别重投",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我写这个季度的工作总结",
+  "should_trigger": false
+ },
+ {
+  "query": "把上周 sprint retrospective 的会议纪要整理一下",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我对照官网示例包和 MANIFEST 验一下这份比赛提交物，别改校验脚本",
+  "should_trigger": false
+ },
+ {
+  "query": "三场比赛都在今晚截止，帮我排一下各题提交顺序和额度",
+  "should_trigger": false
+ },
+ {
+  "query": "把 docs/experiment-log.md 里的表格格式修一下，列对不齐",
+  "should_trigger": false
+ },
+ {
+  "query": "帮我做数学建模论文的答辩 PPT",
+  "should_trigger": false
+ },
+ {
+  "query": "写一篇介绍我们比赛方案的技术博客发知乎",
+  "should_trigger": false
+ },
+ {
+  "query": "把昨晚几场比赛跑出来的分数和剩余额度更新到总控看板",
+  "should_trigger": false
+ },
+ {
+  "query": "把 archive 目录里的旧脚本删掉",
+  "should_trigger": false
+ }
+]

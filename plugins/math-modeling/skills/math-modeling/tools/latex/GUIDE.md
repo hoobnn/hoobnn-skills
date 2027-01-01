@@ -1,41 +1,15 @@
----
-name: LaTeX工具
-description: 从模板创建、编译和校验数学建模 LaTeX 论文项目。
----
-
 # LaTeX 论文
 
-以下命令从 `PROJECT_ROOT` 执行，`<tool>` 指本目录的 `scripts/latex_paper.py`。按模板选择引擎和参考文献后端。用现有项目时跳过初始化。
+在项目根目录使用 [latex_paper.py](scripts/latex_paper.py)，下例以 `$T` 指代脚本路径。已有论文沿用原入口。新建可用 `python "$T" init paper --contest cumcm --template 当届模板 --main main.tex`，按返回的 `main_tex` 调整路径。无模板时 `cumcm`、`mcm-icm` 有内置起稿模板。
 
-```bash
-python "<tool>" doctor --engine xelatex --bibliography-backend bibtex
-python "<tool>" init 完整论文-LaTeX --contest cumcm --template 当届模板 --main main.tex
+```sh
+python "$T" bind paper/main.tex figures figs
+python "$T" build paper/main.tex --engine xelatex --publish 论文.pdf
+python "$T" validate paper/main.tex --contest cumcm --pdf 论文.pdf --quality-checks
 ```
 
-优先复制当届官方模板，保留文档类与配套资源，在副本中写作。可用 `--template-source`、`--template-version` 记录来源。没有官方模板时，`cumcm` 和 `mcm-icm` 可省略 `--template`、`--main` 使用内置基线，`generic` 需提供模板。入口以 `init` 返回的 `main_tex` 为准。
+- **资源**　`bind` 适用于带 `latex-project.json` 的项目。示例要求 `figures/` 与已有副本 `paper/figs/` 一致。原件更新后同步副本并重新绑定。
+- **编译**　`doctor` 可查引擎依赖。外部文献库需 latexmk，编译禁用 shell escape，SVG/EPS 先转 PDF 或位图。`--publish` 将 PDF 与同名 `.build.json` 写入论文目录的直接父目录，替换旧版需 `--overwrite`。缺字、引用未解析或源码漂移会阻止发布。普通预警用 `--strict-warnings` 才全部阻断，`--allow-warning` 配合 `--override-reason` 仅放行已核对的匹配项。
+- **校验**　只查源码时省略 `--pdf` 和 `--quality-checks`。后者核对构建与实际 PDF，页数、图表数和 DPI 限制按需传入，详见 `validate --help`。`--max-pages` 对 `cumcm` 仅计正文，核对 `--body-start-page` 和 `--appendix-start-page`。其他赛制及 `--min-pages` 计总页数。`--questions q1` 专用于要求带 `fig:q1-` 前缀的结果图。
 
-## 资源与构建
-
-将论文用到的图表、代码和数据复制到 LaTeX 项目后，用 `bind` 绑定原件和副本。示例假设图表副本已在项目的 `figs/` 下。资源变更后同步两端并重新绑定。保留 `latex-project.json`。
-
-```bash
-python "<tool>" bind 完整论文-LaTeX/main.tex figures figs
-python "<tool>" build 完整论文-LaTeX/main.tex --engine xelatex --publish 完整论文.pdf
-python "<tool>" validate 完整论文-LaTeX/main.tex --contest cumcm --pdf 完整论文.pdf --quality-checks
-```
-
-构建在临时副本内执行，禁用 shell escape，图片使用 PDF、PNG 或 JPG。外部文献库需要 `latexmk`。编译失败、缺字、未解析引用或源码漂移会阻止发布。普通编译预警记录在 `warnings`，需要全部阻断时加 `--strict-warnings`。仅允许已核对的特定预警时，用 `--allow-warning <正则> --override-reason <理由>`，其余预警会阻断。
-
-`--publish` 将 PDF 和同名 `.build.json` 写入 LaTeX 项目的直接父目录。默认保留旧版，明确需要替换时加 `--overwrite`。交付 PDF 前，校验对应的构建清单并抽看实际版面。
-
-## 校验口径
-
-`validate` 检查源码、引用、图表和资源绑定。`--quality-checks` 还要求 PDF，核对构建哈希并检查空白页、尺寸、字体与位图。仅检查源码时省略 `--pdf` 和 `--quality-checks`。根据报告修复 `issues`，对照实际模板判断 `warnings`。
-
-仅按当届规则或用户明确要求传入以下限制。
-
-- `--max-pages` 在 `cumcm` 下检查正文页数，按实际 PDF 指定 `--body-start-page`（多页时默认第 2 页）。有附录且无法自动定位时加 `--appendix-start-page`。其他竞赛检查总页数。
-- `--min-pages` 检查 PDF 总页数。字词单位、公式、图、表和位图 DPI 下限分别用 `--min-content-units`、`--min-equations`、`--min-figures`、`--min-tables`、`--min-image-dpi`。
-- `--questions q1 q3` 要求指定子问题有结果图，图标签分别以 `fig:q1-`、`fig:q3-` 开头。
-
-需要转换为 Word 时，给 `doctor` 加 `--need-pandoc`，参见 [DOCX 工具](../docx/GUIDE.md)。
+转 Word 见 [DOCX](../docx/GUIDE.md)。

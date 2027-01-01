@@ -1,6 +1,7 @@
 """Exercise plotting preflight and actual figure file checks."""
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,22 @@ class VisualChecks(unittest.TestCase):
 
     def test_preflight(self):
         self.check_status(0, "validate_figure.py", "--self-test")
+
+    def test_profile_reports_observed_group_sizes(self):
+        data = self.directory / "results.csv"
+        data.write_text("group,value\nA,0.1\nA,0.2\nB,0.3\nB,0.4\nB,0.5\n")
+        command = [sys.executable, SCRIPTS / "profile_data.py", data, "--group", "group"]
+        report = json.loads(subprocess.check_output([*command, "--json"], cwd=self.directory))
+        self.assertEqual(report["columns"]["group"]["type"], "categorical")
+        groups = report["group_summary"]
+        self.assertEqual(groups["min_n_per_group"], 2)
+        self.assertEqual(groups["median_n_per_group"], 2.5)
+        self.assertEqual(groups["max_n_per_group"], 3)
+        self.check_status(0, "profile_data.py", data, "--group", "group")
+        data.write_text("group,value\n")
+        empty = json.loads(subprocess.check_output([*command, "--json"], cwd=self.directory))
+        self.assertIsNone(empty["group_summary"])
+        self.assertEqual(empty["suggestions"], [])
 
     def test_directory_requires_a_real_figure(self):
         self.check_status(2, "check_figure.py", ".", "--strict")

@@ -1,106 +1,57 @@
-# 验证过的绘图模板目录
+# 复用绘图模板
 
-在后端已选定 Python 后使用本目录。这些模板使用 NumPy 和 Matplotlib，
-需要真实 CSV 输入用于生产，输出 SVG、PDF 和 QA 记录。
+在项目目录中改副本，保留原文件、许可证和归属。确认字段含义、单位、独立样本及统计口径。只借用布局时，替换演示数据和示例误差条，核对筛选或聚合前后的记录数。
 
-## 模板列表
+| 模板中的处理 | 对新数据核对 |
+|---|---|
+| 对数、开方、比率 | 正值域、非负域、零分母及非有限值 |
+| 分箱、密度、拟合 | 有效样本量、不同观测值、带宽和分箱规则 |
+| 相关、聚类、检验 | 缺失、重复单元、数据划分与多重比较 |
+| 收敛轨迹 | 区分迭代步和计算预算，见[独立重复示例](api.md) |
+| 分组柱、点估计、PR 和混淆矩阵 | 见[绘图配方](plot_recipes.md) |
 
-| 模板 | CSV 必需列 | 主要保护措施 |
-|---|---|---|
-| `roc` | 一个 FPR 列 + 一个或多个 TPR 列 | `[0,1]` 范围检查、稳定 FPR 排序、梯形 AUC 记录 |
-| `heatmap` | 行标签、列标签、值矩阵 | 完整类别验证、无静默类别移除 |
-| `convergence` | 迭代次数 + 一个或多个目标值列 | 单调性检查（可选）、NaN 处理 |
-| `scatter_xy` | x, y, 可选 group | 过绘检查、自动推荐 hexbin |
+## 已有 ROC 坐标
 
-## ROC 曲线模板
+按阈值从高到低保留完整曲线。同一 FPR 上的多点可能构成竖直段，单独按 FPR 排序可能打乱路径。下面示例计算含两端点的完整梯形面积。部分曲线请另标积分范围。
 
 ```python
-def plot_roc(ax, fpr, tpr, label='', color='#0072B2'):
-    """绘制 ROC 曲线并计算 AUC。"""
-    import numpy as np
-    # 范围检查
-    assert np.all(fpr >= 0) and np.all(fpr <= 1), "FPR 必须在 [0,1]"
-    assert np.all(tpr >= 0) and np.all(tpr <= 1), "TPR 必须在 [0,1]"
-    # 按 FPR 排序
-    order = np.argsort(fpr)
-    fpr_sorted = fpr[order]
-    tpr_sorted = tpr[order]
-    # 梯形 AUC
-    auc = np.trapz(tpr_sorted, fpr_sorted)
-    ax.plot(fpr_sorted, tpr_sorted, color=color, lw=1.2,
-            label=f'{label} (AUC = {auc:.3f})')
-    ax.plot([0, 1], [0, 1], '--', color='#6B7280', lw=0.8, alpha=0.5)
-    ax.set(xlabel='假阳性率', ylabel='真阳性率', xlim=(0, 1), ylim=(0, 1))
-    ax.legend(fontsize=6.5, frameon=False)
+import numpy as np
+
+def plot_roc(ax, fpr, tpr, label):
+    x, y = np.asarray(fpr, float), np.asarray(tpr, float)
+    if x.ndim != 1 or x.size < 2 or x.shape != y.shape:
+        raise ValueError("需要成对的一维 ROC 坐标")
+    for v in (x, y):
+        if not np.isfinite(v).all() or v[0] != 0 or v[-1] != 1 or (np.diff(v) < 0).any():
+            raise ValueError("核对阈值顺序、端点及有限性")
+    auc = np.sum(np.diff(x) * (y[1:] + y[:-1]) / 2)
+    ax.plot(x, y, label=f"{label} (AUC = {auc:.3f})")
+    ax.set(xlabel="FPR", ylabel="TPR", xlim=(0, 1), ylim=(0, 1))
+    ax.legend()
     return auc
 ```
 
-**CSV 格式**：
+## 参数灵敏度热力图
 
-```csv
-fpr,model_a,model_b
-0.0,0.0,0.0
-0.01,0.15,0.08
-0.05,0.45,0.32
-...
-1.0,1.0,1.0
-```
-
-## 热力图模板
+矩阵行对应参数，列对应指标。量纲不同时可分面或说明归一化基准。下面示例按同一尺度着色，使用实际色阶选取标注文字颜色，缺失值留空。
 
 ```python
-def plot_validated_heatmap(ax, matrix, x_labels=None, y_labels=None,
-                           cmap='RdBu_r', annotate=True, fmt='{:.2f}'):
-    """带验证的热力图。"""
-    import numpy as np
-    import matplotlib as mpl
-    matrix = np.asarray(matrix)
-    assert matrix.ndim == 2, "矩阵必须是 2D"
-    if x_labels:
-        assert len(x_labels) == matrix.shape[1], "x_labels 长度必须等于列数"
-    if y_labels:
-        assert len(y_labels) == matrix.shape[0], "y_labels 长度必须等于行数"
+import numpy as np
 
-    im = ax.imshow(matrix, cmap=cmap, aspect='auto')
-    cbar = ax.figure.colorbar(im, ax=ax, shrink=0.8)
-    if annotate:
-        norm = mpl.colors.Normalize(vmin=matrix.min(), vmax=matrix.max())
-        cm_obj = plt.get_cmap(cmap)
-        for (i, j), val in np.ndenumerate(matrix):
-            r, g, b, _ = cm_obj(norm(val))
-            lum = 0.299*r + 0.587*g + 0.114*b
-            color = 'white' if lum < 0.5 else '#333333'
-            ax.text(j, i, fmt.format(val), ha='center', va='center',
-                    fontsize=6, color=color)
-    if x_labels:
-        ax.set_xticks(range(len(x_labels)))
-        ax.set_xticklabels(x_labels, rotation=30, ha='right', fontsize=6)
-    if y_labels:
-        ax.set_yticks(range(len(y_labels)))
-        ax.set_yticklabels(y_labels, fontsize=6)
-    ax.set_frame_on(False)
+def sensitivity(ax, values, parameters, metrics):
+    z = np.asarray(values, float)
+    if z.shape != (len(parameters), len(metrics)) or not np.isfinite(z).any():
+        raise ValueError("请核对标签、矩阵形状和有效值")
+    if np.isinf(z).any():
+        raise ValueError("请核对分母及无穷值")
+    im = ax.imshow(np.ma.masked_invalid(z), cmap="viridis", aspect="auto")
+    ax.figure.colorbar(im, ax=ax)
+    ax.set_xticks(range(len(metrics)), metrics)
+    ax.set_yticks(range(len(parameters)), parameters)
+    for (i, j), value in np.ndenumerate(z):
+        if np.isfinite(value):
+            rgb = im.cmap(im.norm(value))[:3]
+            color = "white" if np.dot(rgb, [.299, .587, .114]) < .5 else "black"
+            ax.text(j, i, f"{value:.2f}", color=color, ha="center", va="center")
+    return im
 ```
-
-## 收敛曲线模板
-
-```python
-def plot_convergence(ax, iterations, values, label='', color='#0072B2',
-                     show_std=False, std_vals=None):
-    """绘制收敛曲线，可选置信区间。"""
-    import numpy as np
-    ax.plot(iterations, values, color=color, lw=1.2, label=label)
-    if show_std and std_vals is not None:
-        ax.fill_between(iterations, values - std_vals, values + std_vals,
-                        color=color, alpha=0.12)
-    ax.set_xlabel('迭代次数', fontsize=7)
-    ax.set_ylabel('目标函数值', fontsize=7)
-    ax.tick_params(labelsize=6)
-    ax.legend(fontsize=6.5, frameon=False)
-```
-
-## 约定
-
-- 模板不计算假设检验。统计只在定义重复单元、检验、假设、
-  多重校正和图注报告契约后添加。
-- 永远不要用 `--demo` 作为稿件交付物。
-- 如果缺少必要的数值数据或非有限值，默认行为是停止。

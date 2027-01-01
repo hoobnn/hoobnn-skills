@@ -1,29 +1,5 @@
-"""
-scipilot-figure-skill :: profile_data.py
-========================================
-Exploratory data analysis for figure planning.
+"""Summarize data for figure planning. Chart suggestions are optional.
 
-本脚本是 scipilot-figure-skill"思考-绘制"工作流的第 1 步。
-读入 CSV / Excel / DataFrame，输出探索性分析报告——每列类型、缺失率、
-样本量、分布形态、异常值、相关性——并基于这些事实给出"建议图型"提示。
-
-工作流位置:
-    用户给数据
-        → profile_data.py      ← 你在这里
-        → chart_selection.md   按数据形态查图型
-        → setup_style.py
-        → plot
-        → check_figure.py
-
-Usage
------
-    from profile_data import profile_data, render_report
-
-    info = profile_data("results.csv", group_cols=["group", "condition"])
-    print(render_report(info))
-
-CLI:
-    python profile_data.py results.csv
     python profile_data.py results.csv --group group --group condition
     python profile_data.py results.csv --json > profile.json
 """
@@ -36,7 +12,6 @@ import math
 import os
 import sys
 import warnings
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -78,7 +53,7 @@ def _detect_column_type(s: pd.Series) -> str:
         if s.cat.ordered:
             return TYPE_ORDINAL
         return TYPE_CATEGORICAL
-    if pd.api.types.is_object_dtype(s):
+    if pd.api.types.is_object_dtype(s) or pd.api.types.is_string_dtype(s):
         # 尝试解析为时间（前 10 个非空值），失败也无所谓
         try:
             with warnings.catch_warnings():
@@ -164,7 +139,8 @@ def _suggest_log_axis(s: pd.Series) -> bool:
 
 
 def _profile_categorical(s: pd.Series) -> dict:
-    counts = s.dropna().value_counts()
+    counts = s.value_counts()
+    counts = counts[counts > 0]
     return {
         "n": int(s.dropna().shape[0]),
         "n_unique": int(counts.shape[0]),
@@ -210,15 +186,15 @@ def _label_r(r: float) -> str:
 
 def _group_summary(df: pd.DataFrame, group_cols: list[str]) -> dict | None:
     """计算分组样本量分布；嵌套/交叉分组都支持。"""
-    if not group_cols:
+    if not group_cols or df.empty:
         return None
-    gs = df.groupby(group_cols, dropna=False).size()
+    gs = df.groupby(group_cols, dropna=False, observed=True).size()
     return {
         "by": group_cols,
         "n_groups": int(gs.shape[0]),
         "min_n_per_group": int(gs.min()),
         "max_n_per_group": int(gs.max()),
-        "median_n_per_group": int(gs.median()),
+        "median_n_per_group": float(gs.median()),
         "small_groups_flag": bool(gs.min() < 10),
         "tiny_groups_flag": bool(gs.min() < 3),
         "per_group_counts": [(str(idx), int(n)) for idx, n in gs.items()][:20],
@@ -226,70 +202,24 @@ def _group_summary(df: pd.DataFrame, group_cols: list[str]) -> dict | None:
 
 
 def _suggest_charts(info: dict) -> list[str]:
-    """把数据特征翻译成"建议图型"提示。粗粒度——精细决策仍要查 chart_selection.md。"""
+    """Offer chart options based on observed columns, without assuming the analysis goal."""
     cols = info["columns"]
     cont = [c for c, m in cols.items() if m["type"] == TYPE_CONTINUOUS]
-    cats = [c for c, m in cols.items()
-            if m["type"] in (TYPE_CATEGORICAL, TYPE_BOOLEAN, TYPE_ORDINAL)]
-    dt = [c for c, m in cols.items() if m["type"] == TYPE_DATETIME]
-    group = info.get("group_summary")
-    suggestions: list[str] = []
-
-    # 时间序列
-    if dt and cont:
-        suggestions.append(
-            f"时间序列存在：用折线图 ({dt[0]} 作 x 轴，"
-            f"{cont[0]}{'/' + cont[1] if len(cont) > 1 else ''} 作 y 轴) + 误差带")
-
-    # 1 个分类 + 1 个连续：经典对比场景
-    if cats and cont:
-        if group and group.get("small_groups_flag"):
-            suggestions.append(
-                f"分类 vs 连续，小样本（每组 n<10）→ "
-                "**箱线图/小提琴图 + stripplot 叠加原始点**；"
-                "**避免**只画均值柱状图，会掩盖分布。")
-        else:
-            suggestions.append(
-                f"分类 vs 连续，样本量充足 → 箱线图 / 小提琴图，"
-                "或带误差棒的柱状图（误差棒说明 SD/SEM/CI）")
-
-    # 两个或更多连续 → 散点或散点矩阵
+    if not cont:
+        return []
+    types = {m["type"] for m in cols.values()}
+    suggestions = []
+    if TYPE_DATETIME in types:
+        suggestions.append("时间趋势可用折线，注意采样间隔和缺测时段。")
+    if info["group_summary"] or types & {TYPE_CATEGORICAL, TYPE_BOOLEAN, TYPE_ORDINAL}:
+        suggestions.append("比较组间分布时可标注各组样本量，结合散点或区间呈现组内差异。")
     if len(cont) >= 2:
-        if len(cont) == 2:
-            suggestions.append(
-                f"两连续变量 {cont[0]} vs {cont[1]} → 散点图（含回归拟合 + r 值）")
-        else:
-            suggestions.append(
-                f"≥3 个连续变量 → 相关性热力图（{cont[:5]}）或 pairplot 散点矩阵")
-
-    # 单个连续 → 分布
-    if len(cont) >= 1 and not cats and not dt:
-        suggestions.append(
-            f"单个连续变量 {cont[0]} → 直方图 / KDE / 箱线图看分布")
-
-    # 维度过载 → 建议拆图
-    if len(cats) >= 2 and len(cont) >= 1:
-        n_combo = 1
-        for cat in cats:
-            n_combo *= max(cols[cat].get("n_unique", 1), 1)
-        if n_combo > 12:
-            suggestions.append(
-                f"分类维度组合数 = {n_combo}（{', '.join(cats)} 全交叉），"
-                "**一张图塞不下**——建议按某一维拆成多面板，或选择子集。")
-
-    # 偏度大 → 提示对数轴
-    for c in cont:
-        m = cols[c]
-        if m.get("needs_log_axis"):
-            suggestions.append(
-                f"{c} 跨数个量级（{m['min']:.3g} ~ {m['max']:.3g}）→ 用对数 y 轴")
-        elif m.get("skew_label") == "highly skewed":
-            suggestions.append(
-                f"{c} 高度偏态（skew={m['skewness']:.2f}）→ "
-                "考虑对数变换或小提琴图代替均值柱图")
-
+        suggestions.append("可用散点图查看变量关系、分组差异和离群点。")
     if not suggestions:
-        suggestions.append("数据特征不足以给出特定建议；查 chart_selection.md 的决策框架。")
+        suggestions.append(f"可用直方图查看 {cont[0]} 的分布。")
+    for c in cont:
+        if cols[c].get("needs_log_axis"):
+            suggestions.append(f"{c} 的正值跨多个数量级，关注相对变化时可考虑对数轴。")
     return suggestions
 
 
@@ -298,7 +228,7 @@ def profile_data(source, group_cols: list[str] | None = None) -> dict:
     主入口。读入数据并返回结构化的分析报告（dict）。
 
     Args:
-        source: 文件路径（csv/xlsx）、pd.DataFrame、或字符串内容。
+        source: 文件路径（CSV/TSV/Excel）或 pd.DataFrame。
         group_cols: 分组列名列表（嵌套/交叉），用于分组样本量统计。
     Returns:
         dict 包含 keys: n_rows / n_cols / columns / correlation /
@@ -340,16 +270,14 @@ def profile_data(source, group_cols: list[str] | None = None) -> dict:
         }
         if entry["missing_rate"] > 0.20:
             warnings.append(
-                f"列 {c!r} 缺失率 {entry['missing_rate']:.0%} — 画图前考虑是否填补、剔除、"
-                "或在图注中交代。")
+                f"列 {c!r} 缺失率 {entry['missing_rate']:.0%}，比较分组时留意有效样本数。")
         if ctype == TYPE_CONTINUOUS:
             entry.update(_profile_continuous(s))
         elif ctype in (TYPE_CATEGORICAL, TYPE_BOOLEAN, TYPE_ORDINAL):
             entry.update(_profile_categorical(s))
             if entry.get("small_groups_flag"):
                 warnings.append(
-                    f"列 {c!r} 至少有一个类别 n<10 — 小样本必须展示原始数据点，"
-                    "不要只画均值柱状图。")
+                    f"列 {c!r} 最小类别仅有 {entry['min_group_n']} 个观测值，汇总可能掩盖差异。")
         elif ctype == TYPE_DATETIME:
             non_null = pd.to_datetime(s, errors="coerce").dropna()
             if len(non_null) > 0:
@@ -394,8 +322,6 @@ def render_report(info: dict) -> str:
                        f"skew={m.get('skewness', 0):.2f} ({m.get('skew_label')})")
             if m.get("n_outliers_iqr", 0):
                 summary += f"; outliers={m['n_outliers_iqr']} (IQR)"
-            if m.get("needs_log_axis"):
-                summary += "; -> log axis"
         elif m["type"] in (TYPE_CATEGORICAL, TYPE_BOOLEAN, TYPE_ORDINAL):
             cats = m.get("categories", [])[:5]
             cats_str = ", ".join(f"{k}({v})" for k, v in cats)
@@ -415,12 +341,6 @@ def render_report(info: dict) -> str:
         lines.append(f"- Number of groups: {gs['n_groups']}")
         lines.append(f"- Group size: min={gs['min_n_per_group']}, "
                      f"median={gs['median_n_per_group']}, max={gs['max_n_per_group']}")
-        if gs["tiny_groups_flag"]:
-            lines.append("- **WARN**: at least one group has n<3 — statistics unreliable; "
-                         "must show all raw points.")
-        elif gs["small_groups_flag"]:
-            lines.append("- **WARN**: at least one group has n<10 — use box/violin + stripplot "
-                         "rather than mean-only bar chart.")
         lines.append("")
 
     # 相关性
@@ -440,18 +360,14 @@ def render_report(info: dict) -> str:
             lines.append(f"- {w}")
         lines.append("")
 
-    # 图型建议
-    lines.append("## Chart suggestions (preliminary)")
-    for s in info["suggestions"]:
-        lines.append(f"- {s}")
-    lines.append("")
-    lines.append("> 这是基于数据形态的**初步建议**。最终图型选择必须结合"
-                 "**论证目标**（你想说什么）—— 详见 `references/chart_selection.md`。")
+    if info["suggestions"]:
+        lines.append("## Chart suggestions (optional)")
+        lines.extend(f"- {s}" for s in info["suggestions"])
     return "\n".join(lines)
 
 
 def _cli() -> int:
-    p = argparse.ArgumentParser(description="scipilot-figure-skill data profiler")
+    p = argparse.ArgumentParser(description="Summarize tabular data for plotting")
     p.add_argument("source", help="CSV / Excel / TSV file path")
     p.add_argument("--group", action="append", default=[],
                    help="分组列名（可多次指定形成嵌套/交叉分组）")

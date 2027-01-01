@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""单步分辨率标定（comp-kit / comp-experiment）。
+"""单步分辨率标定（comp-kit / comp-research）。
 
 测量单个预测变化对指标的影响。分辨率不直接反映统计显著性。
 

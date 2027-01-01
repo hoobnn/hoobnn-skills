@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""分组泄漏代理探针（comp-kit / comp-experiment）。
+"""分组泄漏代理探针（comp-kit / comp-research）。
 
 用来源特征（如缩略图、EXIF 时间）做 1-NN，比较随机分层与按来源分组的结果。
 差值可能来自分组泄漏、类别构成变化或特征本身的任务信号。

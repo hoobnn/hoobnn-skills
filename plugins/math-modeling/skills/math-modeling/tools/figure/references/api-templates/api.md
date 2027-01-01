@@ -1,229 +1,40 @@
-# API 参考 — 可复用绘图辅助函数
+# Python 绘图工具
 
-约定、常量和可复用代码块。在脚本中实现或按需适配。
+从项目目录运行时，将 `<SKILL_ROOT>/tools/figure/scripts/` 加入本次进程的 `PYTHONPATH`。以下按需导入，函数参数见对应源码。
 
----
+| 需求 | 工具 |
+|---|---|
+| 设置字体和样式 | [setup_style](../../scripts/setup_style.py) 的 `setup_style(lang="zh")` 会更改 Matplotlib 全局配置，局部使用可包在 `with plt.rc_context():` 中 |
+| 预设尺寸与颜色 | [style_constants](../../scripts/style_constants.py) 提供 `PALETTE`、`COLOR_SEQUENCE`、`publication_subplots(width="report")` |
+| 对齐标签 | [layout_tools](../../scripts/layout_tools.py) 的 `finalize_figure(fig)` 调整布局，`add_panel_labels(fig, axes=[ax1, ax2])` 以点为单位偏移标签，见[布局示例](../design/common_patterns.md) |
+| 文字与边界 | [visual_qa](../../scripts/visual_qa.py) 的 `audit_layout(fig)` 返回问题，`print_report(issues)` 输出报告 |
+| 导出 | [export_figure](../../scripts/export_figure.py) 的 `export_figure(fig, basename, formats=...)` 自动建目录，返回写入路径。文件名前缀不含扩展名，省略格式会写 PDF、SVG、PNG 三种 |
 
-## 可编辑文字
+## 独立重复的收敛轨迹示例
 
-需要可编辑 SVG 时可在绘图前设置。字体按实际字符和模板选择。
-
-```python
-plt.rcParams['font.family'] = 'sans-serif'
-plt.rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans', 'Liberation Sans']
-plt.rcParams['svg.fonttype'] = 'none'   # 保持文字为 <text> 节点而非路径
-```
-
-**为什么 `svg.fonttype = 'none'`**：matplotlib 默认 `'path'` 把每个字形转为贝塞尔路径，
-导致文字不可选、不可搜索、无法在 Illustrator/Inkscape 中重新对齐。设为 `'none'` 后，
-文字保持 SVG `<text>` 元素，字体替换在渲染时发生。
-
----
-
-## 辅助函数
-
-### is_dark(hex_color, threshold=128)
+项目的 `runs.csv` 每行含迭代步 `step`、独立运行标识 `run`、目标值 `loss`。下面示例假设各运行有相同的记录步，按步计算中位数与四分位区间。缺测或不同终止时间需另选可比的汇总方式。
 
 ```python
-def is_dark(hex_color, threshold=128):
-    """判断十六进制颜色是否偏暗（用于选择白色/黑色文字）。"""
-    c = hex_color.lstrip('#')
-    r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
-    return (0.299*r + 0.587*g + 0.114*b) < threshold
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from export_figure import export_figure
+from visual_qa import audit_layout, print_report
+
+runs = pd.read_csv("runs.csv")
+wide = runs.pivot(index="step", columns="run", values="loss").sort_index()
+if wide.empty or not np.isfinite(wide.to_numpy()).all():
+    raise ValueError("核对缺测值和各次运行的记录步")
+x = wide.index.to_numpy()
+lo, mid, hi = np.quantile(wide.to_numpy(), [.25, .5, .75], axis=1)
+fig, ax = plt.subplots(figsize=(5, 3), layout="constrained")
+ax.plot(x, mid, label=f"Median ({wide.shape[1]} runs)")
+ax.fill_between(x, lo, hi, alpha=.2, label="25–75%")
+ax.set(xlabel="Iteration", ylabel="Loss")
+ax.legend()
+print_report(audit_layout(fig))
+export_figure(fig, "figures/loss", formats=["png"], dpi=300, tight=False)
+plt.close(fig)
 ```
 
-### add_panel_label(ax, label, ...)
-
-```python
-def add_panel_label(ax, label, x=-0.06, y=1.02, fontsize=14,
-                    color='black', fontweight='bold'):
-    """放置 Nature 风格的面板标签（左上角小写粗体）。"""
-    ax.text(x, y, label, transform=ax.transAxes,
-            fontsize=fontsize, fontweight=fontweight, color=color,
-            ha='left', va='bottom')
-```
-
-### make_grouped_bar(ax, categories, series, labels, ...)
-
-```python
-def make_grouped_bar(ax, categories, series, labels,
-                     ylabel='Value', colors=None,
-                     annotate=False, bar_width=0.8, error_kw=None):
-    """
-    分组柱状图：多方法在多指标上的对比。
-
-    参数
-    ----------
-    ax         : matplotlib Axes
-    categories : list[str]  — x 轴类别名（长度 K）
-    series     : list[array] — 每组一个数组（每个长度 K）
-    labels     : list[str]  — 每组的图例标签
-    ylabel     : str
-    colors     : list[str] | None — 默认使用 COLOR_SEQUENCE
-    annotate   : bool  — 在每根柱上方打印数值
-    bar_width  : float — 每个类别的总宽度
-    error_kw   : dict  — 传给 ax.bar 的 error_kw
-
-    返回
-    -------
-    list[BarContainer]
-    """
-    import numpy as np
-    if colors is None:
-        from .style_constants import COLOR_SEQUENCE
-        colors = list(COLOR_SEQUENCE)
-    if error_kw is None:
-        error_kw = {'elinewidth': 1.5, 'capthick': 1.5, 'capsize': 4}
-    n_groups = len(series)
-    n_cats = len(categories)
-    w = bar_width / n_groups
-    x = np.arange(n_cats)
-    containers = []
-    for i, (vals, label, color) in enumerate(zip(series, labels, colors)):
-        offset = (i - (n_groups - 1) / 2) * w
-        bars = ax.bar(x + offset, vals, width=w, label=label,
-                      color=color, edgecolor='white', linewidth=0.5,
-                      error_kw=error_kw)
-        containers.append(bars)
-        if annotate:
-            for bar, val in zip(bars, vals):
-                ax.text(bar.get_x() + bar.get_width() / 2,
-                        bar.get_height() + 0.01,
-                        f'{val:.2f}', ha='center', va='bottom', fontsize=6)
-    ax.set_xticks(x)
-    ax.set_xticklabels(categories, fontsize=6.5)
-    ax.set_ylabel(ylabel, fontsize=8)
-    ax.legend(fontsize=6.5, frameon=False)
-    return containers
-```
-
-### make_trend(ax, x, y_series, labels, ...)
-
-```python
-def make_trend(ax, x, y_series, labels,
-               colors=None, ylabel=None, xlabel=None,
-               show_shadow=False, shadow_alpha=0.15,
-               lw=1.5, marker='o', markersize=4):
-    """
-    多线趋势图。
-
-    参数
-    ----------
-    x        : array-like   — 共享 x 值
-    y_series : list[array]  — 每条线一个 1D 数组
-    labels   : list[str]
-    show_shadow : bool  — 若 y_series 包含 2D 数组（行=多次运行），填充 ± std
-    """
-    import numpy as np
-    if colors is None:
-        from .style_constants import COLOR_SEQUENCE
-        colors = list(COLOR_SEQUENCE)
-    for y, label, color in zip(y_series, labels, colors):
-        y = np.asarray(y)
-        if y.ndim == 2:
-            mean, std = y.mean(0), y.std(0)
-        else:
-            mean, std = y, None
-        ax.plot(x, mean, color=color, lw=lw, marker=marker,
-                markersize=markersize, label=label)
-        if show_shadow and std is not None:
-            ax.fill_between(x, mean - std, mean + std,
-                            color=color, alpha=shadow_alpha)
-    if ylabel:
-        ax.set_ylabel(ylabel, fontsize=8)
-    if xlabel:
-        ax.set_xlabel(xlabel, fontsize=8)
-    ax.legend(fontsize=6.5, frameon=False)
-```
-
-### make_forest_plot(ax, labels, estimates, ci_low, ci_high, ...)
-
-```python
-def make_forest_plot(ax, labels, estimates, ci_low, ci_high,
-                     colors=None, ref=0.0, xlabel=None, xlim=None,
-                     marker='o', markersize=4, lw=1.2):
-    """
-    森林图：用于多指标综合评价、灵敏度分析。
-    """
-    import numpy as np
-    y = np.arange(len(labels))[::-1]
-    if colors is None:
-        colors = ['#D55E00'] * len(labels)
-    for yi, est, lo, hi, color in zip(y, estimates, ci_low, ci_high, colors):
-        ax.plot([lo, hi], [yi, yi], color=color, lw=lw)
-        ax.plot(est, yi, marker=marker, ms=markersize, color=color)
-    ax.axvline(ref, color='#6B7280', linestyle='--', linewidth=0.8, alpha=0.8)
-    ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=7)
-    if xlabel:
-        ax.set_xlabel(xlabel, fontsize=8)
-    if xlim is not None:
-        ax.set_xlim(xlim)
-    ax.spines['right'].set_visible(False)
-    ax.spines['top'].set_visible(False)
-```
-
-### make_heatmap(ax, matrix, ...)
-
-```python
-def make_heatmap(ax, matrix, x_labels=None, y_labels=None,
-                 cmap='RdBu_r', cbar_label=None, annotate=False,
-                 fmt='{:.2f}', fontsize=6):
-    """
-    2D 热力图：相关性矩阵、混淆矩阵、灵敏度热图。
-    """
-    import numpy as np
-    import matplotlib as mpl
-    im = ax.imshow(matrix, cmap=cmap, aspect='auto')
-    if cbar_label:
-        cbar = ax.figure.colorbar(im, ax=ax, shrink=0.8)
-        cbar.set_label(cbar_label, fontsize=7)
-    if x_labels:
-        ax.set_xticks(range(len(x_labels)))
-        ax.set_xticklabels(x_labels, rotation=30, ha='right', fontsize=6)
-    if y_labels:
-        ax.set_yticks(range(len(y_labels)))
-        ax.set_yticklabels(y_labels, fontsize=6)
-    if annotate:
-        norm = mpl.colors.Normalize(vmin=matrix.min(), vmax=matrix.max())
-        cm_obj = plt.get_cmap(cmap)
-        for (i, j), val in np.ndenumerate(matrix):
-            r, g, b, _ = cm_obj(norm(val))
-            lum = 0.299*r + 0.587*g + 0.114*b
-            color = 'white' if lum < 0.5 else '#333333'
-            ax.text(j, i, fmt.format(val), ha='center', va='center',
-                    fontsize=fontsize, color=color)
-    ax.set_frame_on(False)
-```
-
-### finalize_figure(fig, out_path, ...)
-
-```python
-def finalize_figure(fig, out_path, formats=None, dpi=300,
-                    pad=1, close=True):
-    """
-    应用 tight_layout 并保存图形。
-
-    参数
-    ----------
-    out_path : str   — 无扩展名路径，或带扩展名
-    formats  : list  — 如 ['png', 'pdf']。None 则用 out_path 的扩展名。
-    dpi      : int   — 300 标准，600 用于密集柱状图
-    """
-    import os
-    from pathlib import Path
-    fig.tight_layout(pad=pad)
-    base = Path(out_path)
-    os.makedirs(base.parent, exist_ok=True)
-    if formats is None:
-        formats = [base.suffix.lstrip('.') or 'png']
-        base = base.with_suffix('')
-    saved = []
-    for fmt in formats:
-        p = str(base) + f'.{fmt}'
-        fig.savefig(p, dpi=dpi)
-        saved.append(p)
-    if close:
-        plt.close(fig)
-    return saved
-```
+固定物理尺寸时设置 `tight=False` 或传 `size_inches=(宽, 高)`。该导出函数把 SVG 文字保留为可编辑文本，显示依赖目标环境的字体。若需要转路径，可另用 `plt.rc_context({"svg.fonttype": "path"})` 配合 `fig.savefig`。

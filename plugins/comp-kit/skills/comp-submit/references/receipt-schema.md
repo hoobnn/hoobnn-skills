@@ -1,6 +1,6 @@
 # 提交回执
 
-用 `python src/receipts.py add receipt.json` 追加到 `docs/receipts.jsonl`。可在子命令前加 `--db <路径>` 指定台账。
+将 [receipts.py](../assets/receipts.py) 放入项目 `src/` 后，用 `python src/receipts.py add receipt.json` 追加到 `docs/receipts.jsonl`。可在子命令前加 `--db <路径>` 指定台账。
 
 ```json
 {
@@ -24,4 +24,4 @@
 
 - 投递前记录可用的离线证据和预期判读。投递后按实填写，未知值用 `null`。被拦截时注明未投，`submitted_at` 留空。
 - 默认脚本要求赛题、榜单、时间、文件信息、回读一致和剩余额度减少一次。缺证或明确查不到目标榜记录（`platform_record.visible=false`）仍可登记，但标为不可验。若平台不提供回读或计次方式不同，按本题可核验的官方证据调整 `validate`。
-- 出分后用 `receipts.py score <SHA 前缀或提交时间> --score <分数> [--verdict <判读>]` 唯一定位并回填。`receipts.py calibrate [--step <单步分辨率>]` 只汇总可验且已出分的记录。
+- 出分后用 `receipts.py score <SHA 前缀或提交时间> --score <分数> [--verdict <判读>]` 唯一定位并回填。`receipts.py calibrate [--step <单步分辨率>]` 只汇总可验且已出分的记录，默认正差表示提升。评分越低越好时，按本题方向解释差值并调整统计。
