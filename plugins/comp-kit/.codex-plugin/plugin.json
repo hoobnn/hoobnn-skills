@@ -1,6 +1,6 @@
 {
   "name": "comp-kit",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "数据竞赛工具，涵盖按需建仓、实验设计与分析、单题提交校验与回执、阶段复盘与答辩，以及多赛题统筹。",
   "author": {
     "name": "hoobnn",
